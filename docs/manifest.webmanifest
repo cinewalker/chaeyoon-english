@@ -1,0 +1,20 @@
+{
+  "name": "Yuni 화상영어",
+  "short_name": "Yuni 영어",
+  "description": "미아·춘식이 선생님과 15분 영어 수다, 정규 18강, 사진으로 수다 떨기",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0A0F2C",
+  "theme_color": "#0A0F2C",
+  "categories": ["education", "kids"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

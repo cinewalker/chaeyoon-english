@@ -1,0 +1,16 @@
+{
+  "appId": "com.gwon.chaeyoon.english",
+  "appName": "Yuni 화상영어",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SpeechRecognition": {
+      "partialResults": true
+    }
+  }
+}

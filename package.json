@@ -1,0 +1,20 @@
+{
+  "name": "chaeyoon-english",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Yuni 화상영어 — 실시간 AI 프리토킹 (Capacitor Android / APK)",
+  "scripts": {
+    "add:android": "cap add android",
+    "sync": "cap sync android",
+    "open:android": "cap open android",
+    "build:debug": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor-community/speech-recognition": "6.0.1",
+    "@capacitor/android": "6.2.4",
+    "@capacitor/core": "6.2.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.4"
+  }
+}
