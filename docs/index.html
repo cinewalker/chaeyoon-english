@@ -2486,6 +2486,48 @@
   .rww-play:active{background:var(--gold-soft)}
   .rww-play.playing{background:var(--gold-soft);border-color:#B98A2E}
   .rww-note{margin:2px 0 0;font-size:10.5px;line-height:1.5;color:#4A3A1E}
+  /* 원어민 파형 위 강세·리듬 구간 하이라이트 */
+  .rww-wvwrap{position:relative;flex:1 1 auto;min-width:0;height:46px;border-radius:9px;
+    background:var(--surface-2);overflow:hidden}
+  .rww-wvwrap .rww-wave{position:relative;z-index:2;width:100%;height:46px;border-radius:0;background:transparent;overflow:visible}
+  .rww-hl{position:absolute;inset:0;pointer-events:none;z-index:1;border-radius:9px;overflow:hidden}
+  .rww-hl[hidden]{display:none}
+  .rww-hl i{position:absolute;top:0;bottom:0;border-radius:3px;
+    background:linear-gradient(180deg,rgba(255,253,246,.95),rgba(255,242,208,.82));
+    border-left:2px solid rgba(176,116,14,.9);border-right:2px solid rgba(176,116,14,.9);
+    box-shadow:inset 0 -3px 0 rgba(190,128,20,.95)}
+  .rww-hlnote{margin:1px 0 0;font-size:10px;line-height:1.45;color:#7A5A18;font-weight:700}
+  .rww-hlnote[hidden]{display:none}
+  .rww-pf{margin-top:2px;min-height:44px;padding:8px 10px;border-radius:11px;font-size:11px;font-weight:800;
+    border:1px dashed rgba(184,138,46,.6);background:linear-gradient(160deg,#FFFBF1,#FFF1D6);color:#6B4A10;
+    font-family:"Pretendard",sans-serif}
+  .rww-pf:active{background:var(--gold-soft)}
+  .rww-pf:disabled{opacity:.55}
+  /* 발음 피드백 — 녹음한 목소리를 Gemini가 직접 듣고 짚어 준다 */
+  .pf{margin-top:8px;padding:8px 10px 9px;border-radius:12px;border:1px dashed rgba(184,138,46,.55);
+    background:linear-gradient(160deg,#FFFAF0,#FFF2D8);display:flex;flex-direction:column;gap:5px;min-width:0}
+  .pf-h{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap;font-size:11px;color:#6B4A10}
+  .pf-h b{font-size:11px;font-weight:900}
+  .pf-sub{font-size:9.5px;font-weight:700;color:#8A6A2A;min-width:0}
+  .pf-x{margin-left:auto;min-height:32px;padding:2px 9px;border-radius:9px;font-size:10px;font-weight:800;
+    border:1px solid rgba(184,138,46,.5);background:#FFFDF6;color:#6B4A10;font-family:"Pretendard",sans-serif}
+  .pf-x:active{background:var(--gold-soft)}
+  .pf[data-state="send"] .pf-x,.pf[data-state="done"] .pf-x,
+  .pf[data-state="skip"] .pf-x,.pf[data-state="err"] .pf-x{display:none}
+  .pf-rec{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;font-size:11px;color:#4A3A1E}
+  .pf-rec[hidden]{display:none}
+  .pf-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:#E8503F;
+    animation:pfBlink 1s ease-in-out infinite}
+  @keyframes pfBlink{0%,100%{opacity:1}50%{opacity:.25}}
+  .pf-tip{flex:1 1 120px;min-width:0;line-height:1.35}
+  .pf-lv{flex:0 0 56px;height:6px;border-radius:99px;background:rgba(120,90,30,.16);overflow:hidden}
+  .pf-lv i{display:block;height:100%;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#F6C860,#E8503F);transition:width .08s linear}
+  .pf-res{margin:0;font-size:11.5px;line-height:1.55;color:#3D2A05;display:flex;flex-direction:column;gap:3px;min-width:0}
+  .pf-res[hidden]{display:none}
+  .pf-rt{font-size:11px;font-weight:900;color:#7A4A05}
+  .pf-tx{word-break:break-word}
+  .pf-tr{font-size:10.5px;color:#6B5B80;word-break:break-word}
 
   /* 보상 달성 토스트 (5단계 보상) */
   .rwtoast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));z-index:9000;
@@ -4639,7 +4681,10 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     btn.setAttribute("aria-expanded", open?"true":"false");
     if(open) btn.classList.add("open"); else btn.classList.remove("open");
     if(!open) return;
-    if(box.getAttribute("data-built")==="1") return;
+    if(box.getAttribute("data-built")==="1"){
+      var pb=$("rwwPF"+i); if(pb) pb.hidden=!pfCanUse();   /* 키·마이크 상태가 바뀌었을 수 있다 */
+      return;
+    }
     box.setAttribute("data-built","1");
     rvWaveBuild(r, box, i);
   }
@@ -4648,8 +4693,10 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var h="";
     if(clip){
       h+='<div class="rww-row"><span class="rww-k">'+esc(nm)+'</span>'
-        +'<div class="rww-wave" id="rwwT'+i+'"></div>'
-        +'<button class="rww-play" type="button" id="rwwPT'+i+'" aria-label="'+esc(nm)+' 문장 듣기">▶</button></div>';
+        +'<div class="rww-wvwrap"><div class="rww-wave" id="rwwT'+i+'"></div>'
+        +'<div class="rww-hl" id="rwwH'+i+'" aria-hidden="true" hidden></div></div>'
+        +'<button class="rww-play" type="button" id="rwwPT'+i+'" aria-label="'+esc(nm)+' 문장 듣기">▶</button></div>'
+        +'<p class="rww-hlnote" id="rwwNote'+i+'" hidden></p>';
     }
     if(seg){
       h+='<div class="rww-row mine"><span class="rww-k">내 발음</span>'
@@ -4662,6 +4709,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
           ? '📝 내 발음 녹음이 없는 대화예요. 마이크를 쓰는 환경(크롬·앱)에서 소리 내어 대답하면 내 파형도 함께 남아요.'
           : '🔵 '+esc(nm)+' 문장 파형과 내 발음 파형을 나란히 비교해 보세요. 길이·모양이 비슷하면 발음도 비슷해요.'))
       +'</p>';
+    /* 발음 피드백 — 마이크와 Gemini 키가 있는 환경에서만 보인다. 나중에 키를 넣으면 다시 열 때 보인다 */
+    h+='<button class="rww-pf" type="button" id="rwwPF'+i+'"'+(pfCanUse()?"":" hidden")+'>🎧 다시 녹음해 발음 피드백</button>';
     box.innerHTML=h;
 
     var wsT=null, wsM=null;
@@ -4689,6 +4738,12 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
           if(!blob){ hostT.textContent=""; hostT.outerHTML='<span class="rww-note">파형을 그리지 못했어요. 문장은 위 🔊로 들을 수 있어요.</span>'; return; }
           hostT.textContent="";
           wsT=wvBuild(hostT, blob, ["#D8B96A","#8A5A00"], function(ws){ if(ws) watch(ws,"rwwPT"+i); });
+          /* 강세·리듬 구간을 같은 구간의 소리에서 계산해 파형 위에 얹는다 */
+          wvClipData(clip, function(data){
+            if(!data) return;
+            var segs=wvStressSegs(data.samples, data.sr);
+            wvPaintStress(i, segs, data.dur);
+          });
         });
       }
       bindPlay("rwwPT"+i, function(){ return wsT; });
@@ -4703,6 +4758,20 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       }
       bindPlay("rwwPM"+i, function(){ return wsM; });
     }
+    /* 문장을 한 번 더 녹음해 Gemini에게 발음을 직접 듣게 한다 (마이크는 이 녹음만 쓴다) */
+    var pfBtn=$("rwwPF"+i);
+    if(pfBtn) pfBtn.addEventListener("click", function(){
+      if(PF.on) return;
+      var host=$("rvWv"+i);
+      if(!host) return;
+      if(!pfCanUse()){
+        var nt=$("rwwNote"+i);
+        if(nt){ nt.textContent="🎧 지금은 발음 녹음을 쓸 수 없어요(마이크·AI 키 확인). 위 🔊로 문장을 다시 들어 보세요."; nt.hidden=false; }
+        return;
+      }
+      var started=pfTry(null, host, r.en, function(){ pfBtn.disabled=false; });
+      if(started) pfBtn.disabled=true;
+    });
   }
   function bindReview(){
     var fold=$("rvFold"), list=$("rvList");
@@ -5049,6 +5118,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     popMood("✋");
     hfHalt();
     stopSpeak();
+    try{ pfAbort(); }catch(e){}
     S.listening=false;
     stopRec(); removeListeningRow();
     var t=(S.scenario && S.scenario.turns && S.scenario.turns[S.turn]) || EMPTY_TURN;
@@ -5119,6 +5189,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   }
   function hfArm(t){
     if(!S.inCall || !S.waiting) return;
+    if(PF.on) return;                 /* 발음 녹음 중에는 음성인식을 걸지 않는다 (마이크 순차 점유) */
     if(HF.denied || HF.unsupported){ hfFallback(t); return; }
     if(!hfSupported()){ HF.unsupported=true; hfFallback(t); return; }
     HF.lastTxt="";
@@ -5378,7 +5449,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
        · 선생님 MP3의 해당 문장 구간만 잘라 파형으로 그리고
        · VAD가 잡은 내 발음 구간(Float32, 16kHz)을 WAV로 만들어 나란히 보여 준다
      ============================================================ */
-  var WV={list:[], ctx:null, cache:{}, bufs:{}};
+  var WV={list:[], ctx:null, cache:{}, bufs:{}, data:{}};
   function wvCtx(){
     if(WV.ctx) return WV.ctx;
     try{
@@ -5433,6 +5504,98 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       }catch(e){ cb(null); }
     });
   }
+  /* 같은 구간의 소리 자체(강세 분석용) — 파형과 같은 샘플이라 위치가 1:1로 맞는다 */
+  function wvClipData(clip, cb){
+    var key="d:"+clip.src+"#"+Number(clip.start).toFixed(2)+"-"+Number(clip.end).toFixed(2);
+    if(WV.data[key]){ cb(WV.data[key]); return; }
+    wvSrcBuffer(clip.src, function(buf){
+      if(!buf){ cb(null); return; }
+      try{
+        var sr=buf.sampleRate;
+        var a=Math.max(0, Math.floor(Number(clip.start)*sr));
+        var b=Math.min(buf.length, Math.ceil(Number(clip.end)*sr));
+        if(b-a<sr*0.1){ cb(null); return; }
+        var d0=buf.getChannelData(0), d1=buf.numberOfChannels>1 ? buf.getChannelData(1) : d0;
+        var out=new Float32Array(b-a);
+        for(var i=a;i<b;i++) out[i-a]=(d0[i]+d1[i])/2;
+        var o={samples:out, sr:sr, dur:(b-a)/sr};
+        WV.data[key]=o; cb(o);
+      }catch(e){ cb(null); }
+    });
+  }
+  /* ============================================================
+     원어민 파형의 강세·리듬 구간 찾기 (0원, 브라우저 안 계산)
+       · 20ms 프레임마다 RMS 에너지를 재고, 그 문장의 평균보다 확실히 센 구간을 고른다
+       · 60ms 이하 틈은 붙이고, 아주 짧은 조각은 버린 뒤 에너지가 큰 순서로 최대 6곳
+     ============================================================ */
+  function wvStressSegs(samples, sr){
+    try{
+      if(!samples || !samples.length || !sr) return [];
+      var hop=Math.max(1, Math.round(sr*0.02));
+      var n=Math.floor(samples.length/hop);
+      if(n<4) return [];
+      var env=new Float32Array(n), i=0, j=0, s=0, e=0, v=0, acc=0, mx=0, sum=0;
+      for(i=0;i<n;i++){
+        s=i*hop; e=Math.min(samples.length, s+hop); acc=0;
+        for(j=s;j<e;j++){ v=samples[j]; acc+=v*v; }
+        env[i]=Math.sqrt(acc/Math.max(1,e-s));
+        if(env[i]>mx) mx=env[i];
+        sum+=env[i];
+      }
+      if(mx<=0.002) return [];
+      var mean=sum/n;
+      var thr=Math.max(mean*1.25, mx*0.5);
+      var segs=[], cur=null;
+      for(i=0;i<n;i++){
+        if(env[i]>=thr){
+          if(!cur) cur={a:i,b:i,e:0};
+          cur.b=i; cur.e+=env[i];
+        } else if(cur){ segs.push(cur); cur=null; }
+      }
+      if(cur) segs.push(cur);
+      var merged=[];
+      for(i=0;i<segs.length;i++){
+        var g=segs[i];
+        if((g.b-g.a+1)<3) continue;                 /* 60ms 미만은 숨소리·자음 튐으로 본다 */
+        var last=merged[merged.length-1];
+        if(last && (g.a-last.b)<=3){ last.b=g.b; last.e+=g.e; }
+        else merged.push({a:g.a,b:g.b,e:g.e});
+      }
+      if(merged.length>6){
+        merged.sort(function(x,y){ return y.e-x.e; });
+        merged=merged.slice(0,6).sort(function(x,y){ return x.a-y.a; });
+      }
+      var out=[];
+      for(i=0;i<merged.length;i++){
+        var st=Math.max(0, (merged[i].a*hop)/sr-0.03);
+        var en=Math.min(samples.length, (merged[i].b+1)*hop)/sr+0.03;
+        if(en-st>=0.06) out.push({s:+st.toFixed(3), e:+en.toFixed(3)});
+      }
+      return out;
+    }catch(err){ return []; }
+  }
+  function wvPaintStress(i, segs, dur){
+    var hl=$("rwwH"+i), note=$("rwwNote"+i);
+    if(!hl) return;
+    var h="";
+    for(var k=0;k<segs.length;k++){
+      var a=Math.max(0, Math.min(1, segs[k].s/dur));
+      var b=Math.max(0, Math.min(1, segs[k].e/dur));
+      var left=a*100, w=Math.max(1.6,(b-a)*100);
+      if(left+w>100) w=Math.max(1.6, 100-left);
+      h+='<i style="left:'+left.toFixed(2)+'%;width:'+w.toFixed(2)+'%"></i>';
+    }
+    hl.innerHTML=h;
+    hl.hidden=!segs.length;
+    if(note){
+      note.textContent = segs.length
+        ? "🎵 강세 구간에 맞춰 따라 읽어 보세요 · 밝은 곳 "+segs.length+"군데"
+        : "🎵 발음이 고르게 이어지는 문장이에요. 박자를 맞춰 읽어 보세요.";
+      note.hidden=false;
+    }
+  }
+  /* 테스트용 — 강세 구간 계산·구간 소리를 직접 확인할 때만 열린다 */
+  try{ if(window.__CE_TEST) window.__ceWv={stress:wvStressSegs, data:wvClipData, paint:wvPaintStress}; }catch(e){}
   function wvBuild(host, blob, colors, done){
     if(!host || !blob) return null;
     if(!window.WaveSurfer){ if(done) done(null); return null; }
@@ -6640,17 +6803,16 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
         +(ai.tip?" <span class='why'>— "+esc(ai.tip)+"</span>":"")+"</span>";
       if(follow.alt) html+="<span class='fx'><span class='alt'>다른 정답 표현: <b>"+esc(follow.alt)+"</b> — 이렇게 말해도 정답이에요.</span></span>";
       html+="<span class='rt'>방금 고친 문장이나 다른 정답을 따라 말해 볼까요?</span>";
-      addMiaHTML(html, {correct:true});
+      var cd=addMiaHTML(html, {correct:true});
       if(el.waitRow){
         el.waitRow.hidden=false;
         el.waitText.textContent="🎙️ 고친 문장이나 다른 정답을 소리 내어 말해 보세요.";
       }
       chatScroll();
-      var arm=function(){ setTimeout(function(){ if(S.inCall && S.waiting) hfArm(t||EMPTY_TURN); }, 500); };
       var sayAlt=function(){
         /* 다 들려 준 뒤에는 다시 Yuni 차례 — 상태 바도 듣기로 되돌린다 */
         voiceSet("listening");
-        arm();
+        followArm(t||EMPTY_TURN, cd && cd.querySelector(".bubble"));
       };
       if(S.voice) speakTtsThen(fix, function(){ setTimeout(sayAlt, 240); });
       else setTimeout(sayAlt, 320);
@@ -6758,6 +6920,336 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       }
       applyAiReply(ai, said, t);
     });
+  }
+
+  /* ==================================================================
+     발음 피드백 — 방금 녹음한 목소리를 Gemini가 직접 듣는다 (inlineData 오디오, 0원)
+       · 마이크는 반드시 '순차' 점유: 이 녹음이 끝나 마이크를 놓은 뒤에야
+         음성인식(startSTT)을 다시 건다 — 안드로이드 크롬에서 둘이 동시에 마이크를
+         잡으면 음성인식이 먹통이 되는 일이 있었다(과거 Silero VAD 충돌과 같은 원인)
+       · 매 턴이 아니라 '따라 말하기(교정 복습)' 턴과 발음 비교 화면에서만 보낸다
+       · 키가 없거나·네트워크가 막혔거나·MediaRecorder가 없는 환경은 조용히 건너뛰고
+         기존 텍스트 흐름 그대로 이어 간다
+       · flash-lite 무료 한도(하루 500회)를 아끼려고 하루 40회로 스스로 제한한다
+     ================================================================== */
+  var PF_SCHEMA={
+    type:"OBJECT",
+    properties:{ transcript:{type:"STRING"}, feedback:{type:"STRING"}, ok:{type:"BOOLEAN"} },
+    required:["transcript","feedback","ok"]
+  };
+  var PF_MAX_MS=9000, PF_QUIET_MS=1200, PF_NOSPEECH_MS=5200, PF_DAY_CAP=40;
+  var PF={on:false, finishing:false, rec:null, stream:null, ctx:null, an:null, buf:null, tick:null,
+          chunks:[], started:0, spoken:0, heard:false, quietAt:0, card:null, lv:null,
+          target:"", mime:"", turnKey:"", onEnd:null, skip:false, dead:false};
+  function pfMediaOK(){
+    try{ return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }catch(e){ return false; }
+  }
+  function pfQuotaOK(){
+    try{
+      if(lsGet("cc.pf.day")!==today()) return true;
+      var n=parseInt(lsGet("cc.pf.n")||"0",10);
+      if(!isFinite(n) || n<0) n=0;
+      return n<PF_DAY_CAP;
+    }catch(e){ return true; }
+  }
+  function pfQuotaAdd(){
+    try{
+      var n=parseInt(lsGet("cc.pf.n")||"0",10);
+      if(!isFinite(n) || n<0) n=0;
+      if(lsGet("cc.pf.day")!==today()) n=0;
+      lsSet("cc.pf.day", today());
+      lsSet("cc.pf.n", String(n+1));
+    }catch(e){}
+  }
+  function pfCanUse(){
+    try{ return !!(PF.dead!==true && aiReady() && aiOnline() && !aiSessionDead() && pfMediaOK() && pfQuotaOK()); }catch(e){ return false; }
+  }
+  function pfSystem(){
+    var who=(S.avatar==="roger")
+      ? "춘식이 (Choonsik), a warm and playful cat English tutor"
+      : "Mia, a warm native-English teacher";
+    return [
+      "You are "+who+" giving pronunciation feedback to Yuni, a 12-year-old Korean girl learning English.",
+      "You will receive a target English sentence and a short audio recording of Yuni repeating it.",
+      "Listen to the recording and judge her pronunciation, word stress, rhythm and final consonants.",
+      "Rules:",
+      "1. 'transcript': the English words you actually heard, exactly. Empty string if there is no clear speech.",
+      "2. 'feedback': 1 or 2 short sentences in polite formal Korean (존댓말, 해요체). First say one specific thing she did well, then ONE thing to fix — for example a stressed syllable, a final sound like -s/-t/-d, or a vowel. Never use 반말. Never mention being an AI.",
+      "3. 'ok': true when she said the target sentence clearly and close to native pronunciation; false when something important was off.",
+      "4. If the recording is silent or not English, set transcript and feedback to empty strings and ok to false.",
+      "5. Keep feedback under 90 Korean characters. No quotes, no lists, no English explanation.",
+      "Return JSON only, matching the schema."
+    ].join("\n");
+  }
+  function pfParse(txt){
+    var o=null;
+    if(!txt) return null;
+    try{ o=JSON.parse(txt); }catch(e){
+      var m=String(txt).match(/\{[\s\S]*\}/);
+      if(m){ try{ o=JSON.parse(m[0]); }catch(e2){ o=null; } }
+    }
+    if(!o || typeof o!=="object") return null;
+    return {
+      transcript:cleanLine(o.transcript||""),
+      feedback:String(o.feedback||"").replace(/\s+/g," ").trim(),
+      ok:(o.ok===true)
+    };
+  }
+  function pfCardHTML(){
+    return '<div class="pf-h"><span aria-hidden="true">🎧</span><b>발음 피드백</b>'
+      +'<span class="pf-sub">Gemini가 목소리를 직접 들어요</span>'
+      +'<button class="pf-x" type="button">건너뛰기</button></div>'
+      +'<div class="pf-rec"><span class="pf-dot" aria-hidden="true"></span>'
+      +'<span class="pf-tip">고친 문장을 또렷하게 말해 주세요</span>'
+      +'<span class="pf-lv" aria-hidden="true"><i></i></span></div>'
+      +'<p class="pf-res" hidden></p>';
+  }
+  function pfSet(state, res){
+    var c=PF.card; if(!c) return;
+    c.setAttribute("data-state", state||"rec");
+    var rec=c.querySelector(".pf-rec");
+    if(rec && state!=="rec") rec.hidden=true;
+    var p=c.querySelector(".pf-res");
+    if(!p) return;
+    if(state==="done" && res){
+      var fb=String(res.feedback||"").replace(/\s+/g," ").trim();
+      if(!fb) fb="발음이 또렷하게 들렸어요. 지금처럼 말해 보세요.";
+      p.innerHTML='<b class="pf-rt">'+(res.ok?"✅":"💡")+' 선생님 한마디</b>'
+        +'<span class="pf-tx">'+esc(fb)+'</span>'
+        +(res.transcript ? '<span class="pf-tr">들린 말: '+esc(res.transcript)+'</span>' : '');
+      p.hidden=false;
+    } else if(state==="send"){
+      p.textContent="🎧 녹음을 듣고 있어요… 잠깐만요"; p.hidden=false;
+    } else if(state==="skip"){
+      p.textContent="🎙️ 이번엔 발음 녹음을 건너뛰었어요."; p.hidden=false;
+    } else if(state==="err"){
+      p.textContent="🎧 발음 피드백은 지금 받을 수 없어요. 그대로 이어서 할게요."; p.hidden=false;
+    }
+    try{ chatScroll(); }catch(e){}
+  }
+  function pfDone(res){
+    var cb=PF.onEnd; PF.onEnd=null; PF.finishing=false;
+    if(cb){ try{ cb(res); }catch(e){} }
+  }
+  function pfRelease(){
+    if(PF.tick){ clearInterval(PF.tick); PF.tick=null; }
+    if(PF.rec){ try{ PF.rec.ondataavailable=null; PF.rec.onstop=null; }catch(e){} PF.rec=null; }
+    try{
+      if(PF.stream){ PF.stream.getTracks().forEach(function(tr){ try{ tr.stop(); }catch(e){} }); }
+    }catch(e){}
+    PF.stream=null;
+    try{ if(PF.ctx && PF.ctx.close) PF.ctx.close(); }catch(e){}
+    PF.ctx=null; PF.an=null; PF.buf=null;
+  }
+  /* 녹음 시작 — host 안에 상태 카드를 만들고 마이크를 이 녹음만 쓴다 */
+  function pfTry(t, host, target, onEnd){
+    if(PF.on) return false;
+    if(!pfCanUse()) return false;
+    if(!host) return false;
+    var txt=cleanLine(target||"");
+    if(!txt) return false;
+    try{ hfHalt(); stopRec(); }catch(e){}
+    S.listening=false;
+    try{ removeListeningRow(); voiceSettleStop(); }catch(e){}
+    PF.on=true; PF.finishing=false; PF.skip=false; PF.chunks=[];
+    PF.started=Date.now(); PF.spoken=0; PF.heard=false; PF.quietAt=0;
+    PF.target=txt; PF.onEnd=onEnd||null;
+    PF.card=document.createElement("div");
+    PF.card.className="pf";
+    PF.card.setAttribute("data-state","rec");
+    PF.card.innerHTML=pfCardHTML();
+    host.appendChild(PF.card);
+    PF.lv=PF.card.querySelector(".pf-lv i");
+    var x=PF.card.querySelector(".pf-x");
+    if(x) x.addEventListener("click", function(){ PF.skip=true; pfStop(); });
+    /* 상태 바도 '발음도 같이 듣는 중'으로 — 음성인식은 이 녹음이 끝난 뒤에 건다 */
+    try{
+      voiceSet("listening");
+      if(el.vbSub){ el.vbSub.textContent="🎧 발음도 같이 들어 볼게요"; el.vbSub.hidden=false; }
+    }catch(e){}
+    try{ chatScroll(); }catch(e){}
+    var p=null;
+    try{
+      p=navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true, autoGainControl:true, noiseSuppression:true}});
+    }catch(e){ p=null; }
+    if(!p || !p.then){ pfFail(); return true; }
+    p.then(function(st){ pfBegin(st); }).catch(function(){ pfFail(); });
+    return true;
+  }
+  function pfBegin(st){
+    if(!PF.on){
+      try{ st.getTracks().forEach(function(tr){ try{ tr.stop(); }catch(e){} }); }catch(e){}
+      return;
+    }
+    PF.stream=st;
+    var mime="";
+    try{
+      var list=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"];
+      for(var i=0;i<list.length && !mime;i++){
+        if(window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(list[i])) mime=list[i];
+      }
+    }catch(e){ mime=""; }
+    PF.mime=mime||"audio/webm";
+    var mr=null;
+    try{ mr = mime ? new MediaRecorder(st,{mimeType:mime}) : new MediaRecorder(st); }catch(e){ mr=null; }
+    if(!mr){ pfFail(); return; }
+    PF.rec=mr;
+    mr.ondataavailable=function(e){ try{ if(e.data && e.data.size) PF.chunks.push(e.data); }catch(_){} };
+    mr.onstop=function(){ pfFinalize(); };
+    try{ mr.start(200); }catch(e){ pfFail(); return; }
+    try{
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(AC){
+        PF.ctx=new AC();
+        var src=PF.ctx.createMediaStreamSource(st);
+        var an=PF.ctx.createAnalyser();
+        an.fftSize=1024; an.smoothingTimeConstant=.5;
+        src.connect(an);
+        PF.an=an; PF.buf=new Float32Array(an.fftSize);
+      }
+    }catch(e){ PF.an=null; }
+    PF.tick=setInterval(pfMeter, 90);
+  }
+  /* 말이 들렸는지·끝났는지는 브라우저 안에서만 센다 (서버로 보내지 않음) */
+  function pfMeter(){
+    if(!PF.on) return;
+    if(!PF.an || !PF.buf){
+      if(Date.now()-PF.started>PF_NOSPEECH_MS){ PF.heard=true; pfStop(); }
+      return;
+    }
+    var b=PF.buf, sum=0, peak=0, v=0, i=0, n=b.length;
+    try{ PF.an.getFloatTimeDomainData(b); }catch(e){ return; }
+    for(i=0;i<n;i++){ v=b[i]; sum+=v*v; if(v<0) v=-v; if(v>peak) peak=v; }
+    var rms=Math.sqrt(sum/Math.max(1,n)), now=Date.now();
+    if(PF.lv) PF.lv.style.width=Math.min(100, Math.round(rms*900))+"%";
+    if(rms>0.02 || peak>0.12){
+      PF.quietAt=0;
+      PF.spoken+=90;
+      if(PF.spoken>=240) PF.heard=true;
+    } else if(PF.heard){
+      if(!PF.quietAt) PF.quietAt=now;
+      else if(now-PF.quietAt>PF_QUIET_MS){ pfStop(); return; }
+    }
+    if(!PF.heard && now-PF.started>PF_NOSPEECH_MS){ pfStop(); return; }
+    if(PF.heard && now-PF.started>PF_MAX_MS){ pfStop(); return; }
+  }
+  function pfStop(){
+    if(!PF.on) return;
+    PF.on=false;
+    if(PF.tick){ clearInterval(PF.tick); PF.tick=null; }
+    var mr=PF.rec;
+    if(mr && mr.state!=="inactive"){
+      try{ mr.stop(); return; }catch(e){}
+    }
+    pfFinalize();
+  }
+  function pfFail(){
+    pfRelease();
+    PF.on=false;
+    PF.dead=true;          /* 이 화면에서는 마이크·녹음을 쓸 수 없다 — 다시 시도하지 않는다 */
+    pfSet("err");
+    pfDone(null);
+  }
+  function pfFinalize(){
+    if(PF.finishing) return;
+    PF.finishing=true;
+    if(PF.tick){ clearInterval(PF.tick); PF.tick=null; }
+    var blob=null;
+    try{
+      var type=(PF.rec && PF.rec.mimeType) || PF.mime || "audio/webm";
+      if(PF.chunks.length) blob=new Blob(PF.chunks, {type:type});
+    }catch(e){ blob=null; }
+    var heard=PF.heard, skip=PF.skip;
+    pfRelease();
+    PF.on=false;
+    if(skip || !heard || !blob || blob.size<1200){ pfSet("skip"); pfDone(null); return; }
+    pfSet("send");
+    pfSend(blob, PF.target, function(err, res){
+      if(err || !res){ pfSet("err"); pfDone(null); return; }
+      pfSet("done", res);
+      pfDone(res);
+    });
+  }
+  function pfBlobB64(blob, cb){
+    try{
+      var fr=new FileReader();
+      fr.onload=function(){
+        var s=String(fr.result||""), i=s.indexOf(",");
+        cb(i>=0 ? s.slice(i+1) : "");
+      };
+      fr.onerror=function(){ cb(""); };
+      fr.readAsDataURL(blob);
+    }catch(e){ cb(""); }
+  }
+  /* 실제 요청 — 오디오는 inlineData(audio/webm)로, 응답은 JSON(전사·피드백·ok) */
+  function pfSend(blob, target, cb){
+    pfBlobB64(blob, function(b64){
+      if(!b64){ cb("nob64", null); return; }
+      pfQuotaAdd();
+      var url=AI_API.base+encodeURIComponent(aiModelName())+":generateContent";
+      var body={
+        system_instruction:{ parts:[{text:pfSystem()}] },
+        contents:[{role:"user", parts:[
+          {text:"목표 문장: \""+target+"\"\n위 문장을 학습자가 따라 말한 녹음입니다. 이 소리를 직접 듣고 피드백해 주세요."},
+          {inlineData:{mimeType:blob.type||"audio/webm", data:b64}}
+        ]}],
+        generationConfig:{ temperature:0.3, maxOutputTokens:320,
+          responseMimeType:"application/json", responseSchema:PF_SCHEMA }
+      };
+      var done=false, ctrl=null, timer=null;
+      function finish(err, o){
+        if(done) return; done=true;
+        if(timer){ clearTimeout(timer); timer=null; }
+        cb(err, o||null);
+      }
+      try{
+        if(typeof AbortController!=="undefined") ctrl=new AbortController();
+        if(ctrl) timer=setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 24000);
+        var opt={
+          method:"POST",
+          headers:{"Content-Type":"application/json", "x-goog-api-key":aiKey()},
+          body:JSON.stringify(body)
+        };
+        if(ctrl) opt.signal=ctrl.signal;
+        fetch(url, opt).then(function(r){
+          return r.text().then(function(txt){
+            if(!r.ok) return finish("http"+r.status, null);
+            var j=null; try{ j=JSON.parse(txt); }catch(e){ return finish("parse", null); }
+            var o=pfParse(aiPickText(j));
+            if(!o) return finish("json", null);
+            finish(null, o);
+          });
+        }).catch(function(){ finish("net", null); });
+      }catch(e){ finish("net", null); }
+    });
+  }
+
+  /* 테스트용 — 녹음 상태·파싱을 헤드리스에서 직접 확인할 때만 열린다 */
+  try{
+    if(window.__CE_TEST) window.__cePf={ canUse:pfCanUse, parse:pfParse,
+      state:function(){ return {on:PF.on, heard:PF.heard, chunks:PF.chunks.length, target:PF.target, skip:PF.skip}; } };
+  }catch(e){}
+
+  /* 교정 카드 뒤 '따라 말하기' 대기 — 발음 녹음이 가능하면 먼저 듣고, 끝나면 음성인식을 건다.
+     두 개가 동시에 마이크를 잗지 않도록 이 함수 하나를 거친다. */
+  function followArm(t, hostEl){
+    var tt=t||EMPTY_TURN;
+    var arm=function(){ setTimeout(function(){ if(S.inCall && S.waiting) hfArm(tt); }, 500); };
+    var fl=S.follow||null;
+    var target=(fl && fl.fixed) || modelOf(tt);
+    var key=(S.scenario?S.scenario.id:"")+"#"+S.turn;
+    if(pfCanUse() && PF.turnKey!==key){
+      PF.turnKey=key;
+      var started=pfTry(t, hostEl, target, function(res){
+        /* Gemini가 들은 말이 고친 문장·다른 정답과 같으면 그대로 이 턴을 통과시킨다 */
+        if(res && res.transcript && fl && followOk(res.transcript, fl)){
+          try{ answer(String(res.transcript).trim(), tt); return; }catch(e){}
+        }
+        arm();
+      });
+      if(started) return;
+    }
+    arm();
   }
 
   function answer(text, t){
@@ -6906,11 +7398,12 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     showChips(t);
     chatScroll(); scrollDock();
     /* 고친 문장 → 다른 정답 순서로 들려주고, 다 들은 뒤 다시 듣는다 */
-    var arm=function(){ setTimeout(function(){ if(S.inCall && S.waiting) hfArm(t); }, 500); };
     var sayAlt=function(){
       /* 다 들려 준 뒤에는 다시 Yuni 차례 — 상태 바도 듣기로 되돌린다 */
       voiceSet("listening");
-      arm();
+      /* 따라 말하기 턴 — 먼저 녹음해서 Gemini에게 발음을 직접 듣게 한다.
+         이 녹음이 끝나 마이크를 놓은 뒤에야 음성인식을 건다 (동시 점유 없음) */
+      followArm(t, d && d.querySelector(".bubble"));
     };
     if(follow.fixed && S.voice) speakTtsThen(follow.fixed, function(){ setTimeout(sayAlt, 240); });
     else setTimeout(sayAlt, 320);
@@ -7177,9 +7670,16 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     document.body.classList.remove("end-open");
   }
 
+  function pfAbort(){
+    if(!PF.on && !PF.rec && !PF.stream) return;
+    PF.skip=true;
+    if(PF.on) pfStop(); else pfRelease();
+  }
   function leaveCall(){
     stopSpeak(); stopTimer();
     hfHalt(); camStop();
+    try{ pfAbort(); }catch(e){}
+    PF.turnKey="";                 /* 다음 수업에서 첫 교정 턴에도 발음 녹음을 쓴다 */
     try{ vadStop(); }catch(e){}
     try{ wvDestroyAll(); }catch(e){}
     if(S.rot) setRot(false);

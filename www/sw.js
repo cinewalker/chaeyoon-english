@@ -1,5 +1,5 @@
 /* Yuni 화상영어 — 홈 화면에 추가했을 때 앱처럼 열리고, 한 번 연 뒤에는 오프라인에서도 뜨도록 */
-const CACHE = "chaeyoon-english-v8";   /* v8: 표시 이름 Yuni 통일(실명 제거) + 이름 오인식 보정 목록 갱신 */
+const CACHE = "chaeyoon-english-v9";   /* v9: Gemini 발음 피드백(오디오 inlineData) + 원어민 파형 강세 하이라이트 */
 const SHELL = [
   "./",
   "./index.html",
