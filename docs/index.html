@@ -3414,6 +3414,104 @@
 (function(){
   "use strict";
 
+  /* ============ v11 진단 로그 (Supabase INSERT-only, 화면을 막지 않는 fire-and-forget) ============
+     - 실제 사용 중 생기는 오류·막힌 턴·음성인식 문제를 자비스가 자동으로 살펴보기 위한 최소 기록
+     - 실명·전화번호·Gemini 키(AIza…, AQ.…)는 문자열에서 지워서 보낸다. 카메라·오디오·키는 보내지 않는다
+     - file:// 이거나 프로토콜이 없는 미니앱 WebView 에서는 아예 보내지 않는다 */
+  var YUNI_TELEMETRY = {
+    endpoint: "https://hvbixyeihitxgndjunad.supabase.co/rest/v1/yuni_events",
+    key: "sb_publishable_YDjcWC6KzT2aXZ6zCrMPrA_L7vWxnJ8",
+    version: "v11"
+  };
+  var YUNI_SESSION_ID = "yuni_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
+  function yuniScrubText(v){
+    var s = String(v === null || v === undefined ? "" : v);
+    s = s.replace(/AIza[0-9A-Za-z_\-]*/g, "AIza***")
+         .replace(/AQ\.[0-9A-Za-z_\-]*/g, "AQ.***")
+         .replace(/권?\s*채윤/g, "[이름]")
+         .replace(/권?\s*혁호/g, "[이름]")
+         .replace(/chae[\s-]?yoon/gi, "[name]")
+         .replace(/hyuk[\s-]?ho/gi, "[name]")
+         .replace(/\b01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}\b/g, "[phone]");
+    if(s.length > 400) s = s.slice(0, 400);
+    return s;
+  }
+  function yuniScrubPayload(o){
+    if(o === null || o === undefined) return {};
+    if(typeof o === "string") return yuniScrubText(o);
+    if(typeof o === "number" || typeof o === "boolean") return o;
+    if(Object.prototype.toString.call(o) === "[object Array]"){
+      var a = []; for(var i = 0; i < o.length; i++) a.push(yuniScrubPayload(o[i])); return a;
+    }
+    var out = {};
+    for(var k in o){ if(Object.prototype.hasOwnProperty.call(o, k)) out[k] = yuniScrubPayload(o[k]); }
+    return out;
+  }
+  function logYuniEvent(eventType, payload){
+    try{
+      var proto = "";
+      try{ proto = (window.location && window.location.protocol) || ""; }catch(e){ proto = ""; }
+      if(!proto || proto === "file:") return;
+      var body = JSON.stringify({
+        session_id: YUNI_SESSION_ID,
+        event_type: String(eventType || ""),
+        payload: yuniScrubPayload(payload || {})
+      });
+      var pr = fetch(YUNI_TELEMETRY.endpoint, {
+        method: "POST",
+        headers: {
+          "apikey": YUNI_TELEMETRY.key,
+          "Authorization": "Bearer " + YUNI_TELEMETRY.key,
+          "Content-Type": "application/json",
+          "Prefer": "return=minimal"
+        },
+        body: body,
+        keepalive: true
+      });
+      if(pr && pr.catch) pr.catch(function(){});
+    }catch(e){}
+  }
+  function logYuniClientError(source, message){
+    try{
+      var sid = "", tid = 0;
+      try{
+        if(typeof S !== "undefined" && S){ sid = (S.scenario && S.scenario.id) || ""; tid = S.turn || 0; }
+      }catch(e2){}
+      logYuniEvent("client_error", {
+        source: String(source || ""),
+        message: yuniScrubText(message === null || message === undefined ? "" : message).slice(0, 300),
+        lessonId: sid,
+        turnIdx: tid
+      });
+    }catch(e){}
+  }
+  function logYuniAnswerEval(lessonId, turnIdx, outcome, mode, userText, correctedText){
+    try{
+      logYuniEvent("answer_eval", {
+        lessonId: String(lessonId || ""),
+        turnIdx: turnIdx,
+        outcome: String(outcome || ""),
+        mode: String(mode || ""),
+        userText: String(userText || ""),
+        correctedText: String(correctedText || "")
+      });
+    }catch(e){}
+  }
+  function logYuniSttResult(fixedText){
+    try{
+      var raw = String(HF.lastRaw || fixedText || "").trim();
+      var fixed = String(fixedText || "").trim();
+      logYuniEvent("stt_result", {
+        lessonId: (S.scenario && S.scenario.id) || "",
+        turnIdx: S.turn || 0,
+        rawText: raw,
+        fixedText: fixed,
+        changedByFix: raw !== fixed,
+        altsCount: HF.lastAlts || 0
+      });
+    }catch(e){}
+  }
+
   /* ============ 데이터 ============ */
   var SCENARIOS = {"roblox": {"id": "roblox", "emoji": "🎮", "title": "로블록스 타워 공략 수다", "tag": "로블록스", "short": "타워 오브 헬 얘기로 신나게", "closing": "Great job today, Yuni! You talked a lot. See you next time. Bye!", "rclosing": "Not bad. You can talk about Roblox all day. Bye.", "turns": [{"mia": "Hi Yuni! Do you like Roblox?", "ko": "Yuni, 안녕하세요! 로블록스 좋아하나요?", "roger": "You're back. Do you like Roblox?", "rko": "또 만났네요. 로블록스 좋아하나요?", "words": [["like", "좋아하다"], ["game", "게임"], ["favorite", "가장 좋아하는"]], "pattern": "I like ___ .", "chips": ["Yes, I like Roblox.", "My favorite game is Tower of Hell."], "better": "Yes, I like Roblox. My favorite game is Tower of Hell.", "tip": "좋아한다고 말할 때는 I like ~를 씁니다. favorite은 '가장 좋아하는'이라는 뜻이에요.", "react": "Nice! I like Roblox too. 😮", "rreact": "Good answer. Really."}, {"mia": "Is Tower of Hell hard?", "ko": "타워 오브 헬은 어려운가요?", "roger": "Is it hard? Be honest.", "rko": "어려운가요? 솔직하게요.", "words": [["hard", "어려운"], ["easy", "쉬운"], ["stage", "단계"]], "pattern": "It is ___ .", "chips": ["Yes, it is hard.", "No, it is easy for me."], "better": "It is hard, but it is very fun.", "tip": "어떤 것의 상태를 말할 때는 It is + 형용사를 씁니다.", "react": "I see! Hard games are fun. 👏", "rreact": "Hard, you say. Fine."}, {"mia": "What is your best tip?", "ko": "가장 좋은 요령은 무엇인가요?", "roger": "Your best tip. Tell me.", "rko": "가장 좋은 요령. 말해 보세요.", "words": [["tip", "요령"], ["jump", "점프하다"], ["practice", "연습하다"]], "pattern": "My tip is ___ .", "chips": ["Look before you jump.", "Practice every day."], "better": "My best tip is to look before you jump.", "tip": "요령을 말할 때는 My tip is ~를 씁니다. to + 동사도 자주 와요.", "react": "Good tip! I will try it. 🧠", "rreact": "Not bad. I'll remember that."}, {"mia": "What do you want to add to the game?", "ko": "게임에 무엇을 더하고 싶나요?", "roger": "One thing to add. What is it?", "rko": "더하고 싶은 것 하나. 무엇인가요?", "words": [["add", "더하다"], ["new", "새로운"], ["stage", "단계"]], "pattern": "I want to add ___ .", "chips": ["I want to add a new stage.", "I want to add a pet cat."], "better": "I want to add a new winter stage.", "tip": "바라는 것을 말할 때는 I want to + 동사를 씁니다.", "react": "A new stage? I want to play that! ❄️", "rreact": "A pet cat? ...I approve."}]}, "musical": {"id": "musical", "emoji": "🎭", "title": "뮤지컬 보고 온 후기", "tag": "뮤지컬", "short": "오늘 본 공연 이야기", "closing": "Good job! I want to see a musical with you next time. Bye!", "rclosing": "That show sounds good. Don't tell anyone I said that. Bye.", "turns": [{"mia": "Did you see a musical?", "ko": "뮤지컬을 봤나요?", "roger": "You saw a musical. Which one?", "rko": "뮤지컬을 봤군요. 어떤 작품인가요?", "words": [["see", "보다"], ["musical", "뮤지컬"], ["with", "~와 함께"]], "pattern": "I saw ___ .", "chips": ["Yes, I saw Golden World.", "I saw it with my dad."], "better": "Yes, I saw a musical called Golden World.", "tip": "과거에 본 것은 saw를 씁니다. see의 과거형이에요.", "react": "Golden World! Great choice. ✨", "rreact": "Golden World. Good taste."}, {"mia": "What was the best part?", "ko": "가장 좋았던 부분은 무엇이었나요?", "roger": "The best part. Which one?", "rko": "가장 좋았던 부분. 어디인가요?", "words": [["best part", "가장 좋은 부분"], ["song", "노래"], ["costume", "의상"]], "pattern": "The best part was ___ .", "chips": ["The last song was great.", "The costumes were pretty."], "better": "The best part was the last song.", "tip": "가장 좋았던 것을 말할 때는 The best part was ~를 씁니다.", "react": "The last song! I love that. 🎶", "rreact": "The song. Of course."}, {"mia": "Was it fun?", "ko": "재미있었나요?", "roger": "Was it fun? Tell the truth.", "rko": "재미있었나요? 사실대로요.", "words": [["fun", "재미있는"], ["long", "긴"], ["happy", "행복한"]], "pattern": "Yes, it was ___ .", "chips": ["Yes, it was very fun.", "It was a little long."], "better": "Yes, it was very fun and I was happy.", "tip": "과거의 상태는 was를 씁니다. It was fun은 '재미있었어요'라는 뜻이에요.", "react": "I'm happy to hear that! 😄", "rreact": "Fun. Good."}, {"mia": "Do you want to see it again?", "ko": "다시 보고 싶나요?", "roger": "Again? Do you want to see it again?", "rko": "또요? 다시 보고 싶나요?", "words": [["again", "다시"], ["friend", "친구"], ["together", "함께"]], "pattern": "I want to see it again with ___ .", "chips": ["Yes, I want to see it again.", "I want to go with my friends."], "better": "Yes, I want to see it again with my friends.", "tip": "다시 하고 싶은 것은 I want to ~ again으로 말해요.", "react": "Then let's go together next time! 🎟️", "rreact": "Friends. Fine. Go."}]}, "winter": {"id": "winter", "emoji": "❄️", "title": "겨울방학 계획 세우기", "tag": "겨울방학", "short": "중1 되기 전 마지막 방학", "closing": "Good job today! Tell me about your winter break next time. Bye!", "rclosing": "Plans made. Now do them. Bye.", "turns": [{"mia": "Winter break is coming. What do you want to do?", "ko": "겨울방학이 다가와요. 무엇을 하고 싶나요?", "roger": "Winter break. What do you want to do?", "rko": "겨울방학. 무엇을 하고 싶나요?", "words": [["winter break", "겨울방학"], ["sleep", "자다"], ["musical", "뮤지컬"]], "pattern": "I want to ___ .", "chips": ["I want to sleep a lot.", "I want to see a musical."], "better": "First, I want to sleep a lot.", "tip": "하고 싶은 일은 I want to + 동사로 말합니다.", "react": "Sleeping first — good plan! 😴", "rreact": "Sleep. Respect."}, {"mia": "Do you have a study plan?", "ko": "공부 계획이 있나요?", "roger": "Study plan? Tell me.", "rko": "공부 계획? 말해 보세요.", "words": [["study", "공부하다"], ["every day", "매일"], ["book", "책"]], "pattern": "I study English ___ .", "chips": ["Yes, I study English every day.", "I read one book a week."], "better": "Yes, I study English for fifteen minutes every day.", "tip": "계획은 I study ~ every day처럼 자주 하는 일로 말해요.", "react": "Fifteen minutes a day — perfect! 💪", "rreact": "Fifteen minutes. Doable."}, {"mia": "What will you do when you feel lazy?", "ko": "공부하기 싫을 때는 어떻게 할 건가요?", "roger": "When you feel lazy, what will you do?", "rko": "공부하기 싫을 때, 무엇을 할 건가요?", "words": [["lazy", "게으른"], ["timer", "타이머"], ["call", "전화하다"]], "pattern": "I will ___ .", "chips": ["I will call my teacher.", "I will set a timer."], "better": "I will set a timer for fifteen minutes.", "tip": "앞으로 할 일은 I will + 동사로 말해요.", "react": "A timer is a great idea! ⏱️", "rreact": "A timer. Smart."}, {"mia": "What is your goal for middle school?", "ko": "중학교 목표는 무엇인가요?", "roger": "Middle school goal. What is it?", "rko": "중학교 목표. 무엇인가요?", "words": [["goal", "목표"], ["friend", "친구"], ["speak", "말하다"]], "pattern": "My goal is to ___ .", "chips": ["I want to make new friends.", "I want to speak English well."], "better": "My goal is to make three new friends.", "tip": "목표는 My goal is to + 동사로 말합니다.", "react": "Three new friends! I'm proud of you. 🌟", "rreact": "Three friends. Noted."}]}, "photo": {"id": "photo", "emoji": "📸", "title": "내 사진으로 수다 떨기", "tag": "내 사진", "short": "사진 한 장으로 시작하는 대화", "closing": "Thank you for showing me your photo. See you next time!", "rclosing": "That photo is nice. Bring more next time. ...Please.", "turns": [{"mia": "What is in this photo?", "ko": "이 사진에는 무엇이 있나요?", "roger": "A photo. What is in it?", "rko": "사진이군요. 무엇이 있나요?", "words": [["photo", "사진"], ["family", "가족"], ["in", "안에"]], "pattern": "This is ___ .", "chips": ["This is my family.", "This is my school."], "better": "This is a photo of my family.", "tip": "사진을 소개할 때는 This is a photo of ~를 씁니다.", "react": "I love family photos! 📷", "rreact": "Hm. Nice."}, {"mia": "When did you take it?", "ko": "언제 찍은 사진인가요?", "roger": "When did you take it?", "rko": "언제 찍었나요?", "words": [["take", "찍다"], ["last week", "지난주"], ["summer", "여름"]], "pattern": "I took it ___ .", "chips": ["I took it last week.", "I took it in summer."], "better": "I took it last summer with my family.", "tip": "찍은 때는 I took it + 때로 말해요. take의 과거형은 took입니다.", "react": "Last summer! What a nice memory. ☀️", "rreact": "Summer. Fine."}, {"mia": "What do you remember?", "ko": "무엇이 기억에 남나요?", "roger": "What do you remember most?", "rko": "무엇이 가장 기억에 남나요?", "words": [["remember", "기억하다"], ["happy", "행복한"], ["friend", "친구"]], "pattern": "I remember ___ .", "chips": ["I remember the happy day.", "I remember my friends."], "better": "I remember laughing with my friends.", "tip": "기억나는 것은 I remember + 명사나 -ing로 말해요.", "react": "Laughing together — the best! 😄", "rreact": "Good memory. Fine."}, {"mia": "Will you go there again?", "ko": "다시 그곳에 갈 건가요?", "roger": "Will you go again?", "rko": "다시 갈 건가요?", "words": [["again", "다시"], ["dad", "아빠"], ["photo", "사진"]], "pattern": "Yes, I will ___ .", "chips": ["Yes, I will go again.", "I will go with my dad."], "better": "Yes, I will go again with my dad.", "tip": "앞으로의 계획은 will을 써서 말합니다.", "react": "Take a photo with me next time! 🎫", "rreact": "Fine. Bring a photo."}]}};;;
   var ORDER = ["roblox","musical","winter","mara","daiso","free"];
@@ -3755,6 +3853,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     tab:"quest",
     avatar:"mia",
     inCall:false,
+    lessonDone:false,  /* v11: 이번 수업이 끝까지 완료됐는지 (lesson_complete/lesson_exit 구분) */
     scenario:null,
     turn:0,
     answers:[],
@@ -3967,6 +4066,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       /* 재생 중 시각 갱신 — 감시 타이머가 느려지는 기기에서도 구간 끝을 놓치지 않는다 */
       a.addEventListener("timeupdate", function(){ if(clipActive) clipTick(); });
       a.addEventListener("error", function(){
+        try{ logYuniClientError("audio", "code=" + ((a.error && a.error.code) || 0) + " net=" + (a.networkState || 0) + " ready=" + (a.readyState || 0)); }catch(e){}
         try{ if(!(a.networkState===3 || a.readyState===0)) return; }catch(e){}
         if(!clipActive) return;
         clipTtsFallback(clipText);      /* 파일을 못 읽는 기기 — 이 대사만 TTS로 읽고 넘어간다 */
@@ -4867,6 +4967,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     clearGate(); S.gateKey="";
     stopSpeak();
     var fresh=!S.inCall;
+    S.lessonDone=false;
     S.scenario=s; S.turn=0; S.answers=[]; S.waiting=false; S.listening=false; S.fixes=[]; S.words=[]; S.combo=0;
     reviewReset();
     /* 이번 수업을 실시간 AI로 할지 결정 — 키·네트워크가 없으면 자동으로 내장 시나리오.
@@ -4874,6 +4975,15 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.aiMode = aiCanStart() && aiScenario(s.id);
     S.aiCap=aiCapFor(s);
     S.aiHist=[]; S.aiTurn=null; S.aiLastLine=""; S.aiFails=0;
+    /* v11 진단 로그 — 수업 시작 */
+    try{
+      logYuniEvent("lesson_start", {
+        lessonId: s.id,
+        title: String(s.title || ""),
+        kind: CURR_MAP[s.id] ? "curriculum" : (s.id === "photo" ? "photo" : "quest"),
+        totalTurns: callLen()
+      });
+    }catch(e){}
     updateAiBadge();
     chatClear();
     el.callName.textContent=AV().name;
@@ -5035,7 +5145,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   /* ============================================================
      완전 자동 음성인식(핸즈프리) — 버튼 없이 듣고, 말끝 1.5초 침묵이면 자동 전송
      ============================================================ */
-  var HF = {active:false, lastTxt:"", timer:null, restartTimer:null, denied:false, unsupported:false, netFails:0,
+  var HF = {active:false, lastTxt:"", lastRaw:"", lastAlts:0, timer:null, restartTimer:null, denied:false, unsupported:false, netFails:0,
             aborts:0, releases:0, silentRestarts:0};
   var HF_SILENCE_MS = 1500;
 
@@ -5186,6 +5296,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.listening=false;
     removeListeningRow();
     if(!txt){ micState("🎙️ 듣고 있어요…","on"); hfRestart(t); return; }
+    logYuniSttResult(txt);
     voiceSet("thinking");
     answer(txt, t);
   }
@@ -5209,6 +5320,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     micState(MIC_TIP,"off");
     if(el.waitRow) el.waitRow.hidden=true;
     if(el.chipNote) el.chipNote.hidden=true;
+    try{ if(why==="denied" || why==="quiet") logYuniClientError("stt", "fallback:" + why); }catch(e){}
     if(why==="denied") sayNotice("🎙️ 마이크 권한이 꺼져 있어요. 주소창의 마이크 허용을 켜면 다시 자동으로 들어요.");
     else if(why!=="quiet") sayNotice("🎙️ 이 화면에서는 음성인식을 쓸 수 없어요. 크롬에서 열면 Yuni의 말을 자동으로 들어요.");
   }
@@ -5217,7 +5329,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     if(PF.on) return;                 /* 발음 녹음 중에는 음성인식을 걸지 않는다 (마이크 순차 점유) */
     if(HF.denied || HF.unsupported){ hfFallback(t); return; }
     if(!hfSupported()){ HF.unsupported=true; hfFallback(t); return; }
-    HF.lastTxt="";
+    HF.lastTxt=""; HF.lastRaw=""; HF.lastAlts=0;
     if(S.listening && S.rec) return;
     HF.active=true;
     if(!startSTT(t)) hfFallback(t);
@@ -5397,6 +5509,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       HF.active=false;
       if(HF.timer){ clearTimeout(HF.timer); HF.timer=null; }
       stopRec(); S.listening=false; removeListeningRow(); voiceSettleStop();
+      logYuniSttResult(txt);
       voiceSet("thinking");
       answer(txt, t);
     }, 420);
@@ -5699,14 +5812,14 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     try{
       /* 네이티브 플러그인도 후보를 여러 개 준다 — 브라우저와 같은 규칙으로 고른다 */
       var vocab=turnVocab(t);
-      var pick=function(m){
+      var pickInfo=function(m){
         var arr=Array.isArray(m)? m : (m? [m] : []);
-        var best=pickBestAlt(arr, t, vocab) || altText(arr[0]);
-        return fixSttNoise(String(best||"").trim(), t);
+        var best=String(pickBestAlt(arr, t, vocab) || altText(arr[0]) || "").trim();
+        return {raw:best, fixed:fixSttNoise(best, t), alts:arr.length || 0};
       };
       var partial=function(res){
-        var txt=pick(res && (res.matches||res.value));
-        if(txt){ HF.lastTxt=txt; setListeningText("🗣️ "+txt); voiceLive(txt); hfTouch(t); }
+        var info=pickInfo(res && (res.matches||res.value));
+        if(info.fixed){ HF.lastRaw=info.raw; HF.lastAlts=info.alts; HF.lastTxt=info.fixed; setListeningText("🗣️ "+info.fixed); voiceLive(info.fixed); hfTouch(t); }
       };
       try{ p.addListener("partialResults", partial); }catch(e){}
       var perm=(p.checkPermissions? p.checkPermissions() : Promise.resolve({speechRecognition:"granted"}));
@@ -5716,9 +5829,10 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       }).then(function(){
         return p.start({language:"en-US", maxResults:5, partialResults:true, popup:false});
       }).then(function(res){
-        var txt=pick(res && (res.matches||res.value));
-        if(txt){ HF.lastTxt=String(txt); voiceLive(txt); hfTouch(t); }
-      }).catch(function(){
+        var info=pickInfo(res && (res.matches||res.value));
+        if(info.fixed){ HF.lastRaw=info.raw; HF.lastAlts=info.alts; HF.lastTxt=String(info.fixed); voiceLive(info.fixed); hfTouch(t); }
+      }).catch(function(err){
+        try{ logYuniClientError("stt", "cap:" + ((err && err.message) || err || "fail")); }catch(e){}
         if(S.listening) setListeningText("🎙️ 마이크를 쓸 수 없어요. 크롬에서 열면 자동으로 들어요.");
       });
       S.rec={cap:true, abort:function(){
@@ -5726,7 +5840,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
         try{ if(p.removeAllListeners) p.removeAllListeners(); }catch(e){}
       }};
       return true;
-    }catch(e){ S.rec=null; return false; }
+    }catch(e){ try{ logYuniClientError("stt", "cap_start:" + ((e && e.message) || e || "fail")); }catch(e2){} S.rec=null; return false; }
   }
 
   /* ============================================================
@@ -5864,16 +5978,19 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       var vocab=turnVocab(t);
       r.onresult=function(ev){
         if(!S.inCall || !S.waiting) return;
-        var full="";
+        var rawFull="", altsMax=0;
         for(var i=0;i<ev.results.length;i++){
           var res=ev.results[i];
           if(!res) continue;
           /* 1순위 후보를 그대로 쓰지 않고, 이번 턴 어휘와 가장 잘 맞는 후보를 고른다 */
+          try{ var _n = res.length || 1; if(_n > altsMax) altsMax = _n; }catch(e2){}
           var alt=pickBestAlt(res, t, vocab) || altText(res[0]);
-          if(alt) full+=String(alt)+" ";
+          if(alt) rawFull+=String(alt)+" ";
         }
-        full=fixSttNoise(full.replace(/\s+/g," ").trim(), t);
+        rawFull=rawFull.replace(/\s+/g," ").trim();
+        var full=fixSttNoise(rawFull, t);
         if(full){
+          HF.lastRaw=rawFull; HF.lastAlts=altsMax;
           HF.lastTxt=full;
           HF.aborts=0; HF.silentRestarts=0;
           setListeningText("🗣️ "+full);
@@ -5885,6 +6002,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       r.onerror=function(ev){
         try{
           var code=ev && ev.error;
+          if(code && code!=="no-speech" && code!=="aborted") logYuniClientError("stt", "error=" + code);
           if(code==="not-allowed" || code==="service-not-allowed"){ HF.denied=true; hfFallback(t,"denied"); return; }
           /* 마이크를 다른 것이 잡고 있다 — VAD·카메라·다른 앱이 마이크를 놓아야 인식이 된다 */
           if(code==="audio-capture"){ vadRelease(t); return; }
@@ -5915,7 +6033,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       addListeningRow("🎙️ 듣고 있어요… 말을 마치면 1.5초 뒤 자동으로 보내요.");
       micWatch(t, r);
       return true;
-    }catch(e){ S.rec=null; HF.unsupported=true; return false; }
+    }catch(e){ try{ logYuniClientError("stt", "start:" + ((e && e.message) || e || "fail")); }catch(e2){} S.rec=null; HF.unsupported=true; return false; }
   }
 
   /* 12초 동안 아무 말도 못 들었으면 마이크가 막힌 것으로 보고 다시 건다.
@@ -6030,7 +6148,17 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.gateLeft=GATE_SECS; S.gateHint=leadWords(t); paintGate();
     S.gateTimer=setInterval(function(){
       S.gateLeft--;
-      if(S.gateLeft<=0){ clearGate(); showChips(t); return; }
+      if(S.gateLeft<=0){
+        clearGate(); showChips(t);
+        try{
+          logYuniEvent("turn_stuck_20s", {
+            lessonId: (S.scenario && S.scenario.id) || "",
+            turnIdx: S.turn || 0,
+            questionEn: (S.aiTurn && S.aiTurn.en) ? S.aiTurn.en : lineOf(t)
+          });
+        }catch(e){}
+        return;
+      }
       paintGate();
     },1000);
   }
@@ -6668,6 +6796,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     function finish(err, j){
       if(done) return; done=true;
       if(timer){ clearTimeout(timer); timer=null; }
+      if(err) logYuniClientError("gemini", "err=" + err);
       cb(err, j);
     }
     try{
@@ -6836,6 +6965,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     if(bad && differs && triesNow<2){
       var alt=cleanLine(ai.alt) || pickAlt(t, said, fix);
       var follow=setFollow(t, said, fix, alt, ai);
+      try{ logYuniAnswerEval((S.scenario && S.scenario.id) || "", S.turn, "correction", "gemini", said, fix); }catch(e){}
       S.waiting=true;
       S.combo=0;
       recordAiFix(said, fix, ai.tip);
@@ -6861,6 +6991,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     }
     if(differs) recordAiFix(said, fix, ai.tip);
     else if(ai.tip && ai.ok!==true) addMiaHTML("<span class='ai-tip'>💡 "+esc(ai.tip)+"</span>");
+    try{ logYuniAnswerEval((S.scenario && S.scenario.id) || "", S.turn, "ok", "gemini", said, differs ? fix : ""); }catch(e){}
     S.follow=null;
     aiShowLineAndAdvance(ai);
   }
@@ -6868,6 +6999,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   /* AI 모드 — 고친 문장이나 다른 정답을 따라 말했을 때: 칭찬하고 다음 턴으로 */
   function acceptFollowAi(t, said){
     var pend=(S.follow && S.follow.ai) || null;
+    try{ logYuniAnswerEval((S.scenario && S.scenario.id) || "", S.turn, "ok", "gemini", said, (S.follow && S.follow.fixed) || ""); }catch(e){}
     S.follow=null;
     S.waiting=false; S.listening=false;
     hfHalt(); stopRec(); stopSpeak(); removeListeningRow();
@@ -7334,6 +7466,13 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
 
   /* ---- 정답: 칭찬하고 다음 턴으로 ---- */
   function acceptAnswer(t, said, res, flags){
+    try{
+      var _f = (S.follow && S.follow.turn===S.turn) ? S.follow : null;
+      var _cid = (S.scenario && S.scenario.id) || "";
+      if(flags && flags.soft) logYuniAnswerEval(_cid, S.turn, "correction", "rule", said, modelOf(t));
+      else if(flags && flags.follow) logYuniAnswerEval(_cid, S.turn, "ok", "rule", said, (_f && _f.fixed) || "");
+      else logYuniAnswerEval(_cid, S.turn, "ok", "rule", said, "");
+    }catch(e){}
     hfHalt();
     S.listening=false;
     S.follow=null;
@@ -7432,6 +7571,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
               : res.kind==="short" ? oneWordExample(said, t)
               : modelOf(t);
     fixed=cleanLine(fixed);
+    try{ logYuniAnswerEval((S.scenario && S.scenario.id) || "", S.turn, "correction", "rule", said, fixed); }catch(e){}
     var alt=pickAlt(t, said, fixed);
     var follow=setFollow(t, said, fixed, alt, null);
     setMood(S.avatar==="roger" ? "sass" : "wow", 1600);
@@ -7651,6 +7791,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   function askEasier(t, said, over, opts){
     var ez=easyQuestion(t, over);
     if(!ez || !ez.en) return;
+    try{ logYuniAnswerEval((S.scenario && S.scenario.id) || "", S.turn, "unrelated", S.aiMode ? "gemini" : "rule", said, ""); }catch(e){}
     S.easyKey=turnKey();
     S.tries=0; S.combo=0; S.follow=null;
     hfHalt(); stopRec(); stopSpeak(); removeListeningRow();
@@ -7696,6 +7837,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     easyQuestion:easyQuestion, easyEvaluate:easyEvaluate, askEasier:askEasier, teachTwice:teachTwice,
     turnContext:turnContext, topicWords:topicWords, nativeClipFor:nativeClipFor, ttsRate:ttsRate,
     aiPrompt:aiSystemPrompt, aiSchema:AI_SCHEMA, aiParse:aiParseJSON,
+    sessionId:function(){ return YUNI_SESSION_ID; }, logEvent:logYuniEvent,
     audio:function(){ return audioEl; }, state:function(){ return S; }, speed:function(){ return SPEED; } }; }catch(e){}
 
   /* =================================================================
@@ -7908,6 +8050,15 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var gained=doneTurns*PT.SAY + (isCur ? (already?0:PT.CC) : (ORDER.indexOf(s.id)>=0?PT.QUEST:0));
     var spokeMin=Math.max(1,Math.round((Date.now()-S.startTs)/60000));
     stopTimer();
+    S.lessonDone=true;
+    try{
+      logYuniEvent("lesson_complete", {
+        lessonId: s.id,
+        completedTurns: doneTurns,
+        totalTurns: callLen(),
+        durationSec: Math.max(0, Math.round((Date.now()-S.startTs)/1000))
+      });
+    }catch(e){}
     var ecTitle = isCur ? (nextU ? ((s.code||"")+" 완료!") : "정규 18강 완주!") : "오늘 수다 완료!";
 
     /* 종료 결과는 dock 안이 아니라 전체 화면 시트로 띄운다 (인사이트·영작을 넉넉하게) */
@@ -7965,6 +8116,18 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     if(PF.on) pfStop(); else pfRelease();
   }
   function leaveCall(){
+    try{
+      if(S.inCall && S.scenario && !S.lessonDone){
+        var _exitDone = Math.max((S.answers && S.answers.length) || 0, S.turn || 0);
+        logYuniEvent("lesson_exit", {
+          lessonId: S.scenario.id,
+          completedTurns: _exitDone,
+          totalTurns: callLen(),
+          durationSec: Math.max(0, Math.round((Date.now()-S.startTs)/1000))
+        });
+      }
+    }catch(e){}
+    S.lessonDone=false;
     stopSpeak(); stopTimer();
     hfHalt(); camStop();
     try{ pfAbort(); }catch(e){}
@@ -8834,6 +8997,33 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
 
   window.addEventListener("pagehide", function(){ stopSpeak(); });
   document.addEventListener("visibilitychange", function(){ if(document.hidden) stopSpeak(); });
+
+  /* v11 진단 로그 — 전역 오류를 자동으로 남긴다 (키·실명은 지워서 보냄) */
+  try{
+    window.addEventListener("error", function(ev){
+      try{
+        var msg = (ev && ev.message) ? ev.message : "";
+        if(msg) logYuniClientError("window.error", msg);
+      }catch(e){}
+    });
+    window.addEventListener("unhandledrejection", function(ev){
+      try{
+        var r = ev && ev.reason;
+        var m = (r && (r.message || r.stack)) ? (r.message || r.stack) : String(r || "rejection");
+        logYuniClientError("unhandledrejection", m);
+      }catch(e){}
+    });
+  }catch(e){}
+  /* v11 진단 로그 — 페이지 열림 */
+  try{
+    logYuniEvent("session_start", {
+      version: YUNI_TELEMETRY.version,
+      host: location.host || "",
+      ua: String(navigator.userAgent || "").slice(0, 120),
+      screen: (window.innerWidth || 0) + "x" + (window.innerHeight || 0),
+      aiMode: Boolean(aiKey())
+    });
+  }catch(e){}
 
   /* 토크스테이션 웜업 버튼 */
   if(el.warmSkip) el.warmSkip.addEventListener("click", function(){ finishWarmup("skip"); });
