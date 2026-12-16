@@ -3638,6 +3638,10 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       note:"춘식이는 고구마를 좋아하는 동글동글 노란 고양이 튜터예요. 다정하고 장난기 많아서, Yuni가 틀려도 웃으면서 같이 고쳐 줘요." }
   };
   function AV(){ return AVATARS[S.avatar] || AVATARS.mia; }
+  /* 강사 말 속도 — 지금의 90%(0.9배)로 조금 천천히.
+     원어민 mp3 스프라이트(<audio>.playbackRate)와 예비 TTS(utterance.rate)에 함께 적용한다. */
+  var SPEED=0.9;
+  function ttsRate(){ return Math.max(0.5, Math.min(1.4, (AV().rate||0.92)*SPEED)); }
   function activeChar(){ return S.avatar==="roger" ? el.rogerSvg : el.miaSvg; }
   function lineOf(t){ return (S.avatar==="roger" && t.roger) ? t.roger : t.mia; }
   function koOf(t){ return (S.avatar==="roger" && t.rko) ? t.rko : t.ko; }
@@ -3774,6 +3778,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     tries:0,
     echo:false,
     follow:null,   /* 따라 말하기(재도전) 상태 {fixed, alt, tries, turn, ai} */
+    easyWait:null, /* 더 쉬운 질문에 대한 대답 대기 {turn, opts} */
+    easyKey:"",    /* 쉬운 질문을 이미 낸 턴 — 한 턴에 한 번만 되묻는다 */
     micAuto:false,
     combo:0,   /* 교정 없이 연속으로 통과한 턴 수 — 3연속부터 콤보 배지 */
     fixes:[],   /* 수업 중 교정된 문장 {said, fixed, why, idx, sc} — 레슨 인사이트·리프레이징용 */
@@ -3857,7 +3863,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
 
   var audioEl=null, clipTimer=null, clipDone=null, clipBtn=null, clipText="";
   /* 지금 감시 중인 재생 구간 — paused 여부와 상관없이 '구간 끝'을 지킬 때까지 살아 있는 상태값 */
-  var clipActive=false, clipCur=null, clipWaitAt=0;
+  var clipActive=false, clipCur=null, clipWaitAt=0, clipSeekAt=0, clipSeekTries=0;
 
   function canSpeak(){ return typeof window!=="undefined" && !!window.speechSynthesis && typeof window.SpeechSynthesisUtterance!=="undefined"; }
 
@@ -3943,6 +3949,11 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     try{
       var a=new Audio();
       a.preload="auto";
+      /* 0.9배속 — 재생 구간(currentTime) 감시는 그대로 두어도 끝까지 재생된다 */
+      try{
+        a.playbackRate=SPEED; a.defaultPlaybackRate=SPEED;
+        a.preservesPitch=true; a.mozPreservesPitch=true; a.webkitPreservesPitch=true;
+      }catch(e){}
       a.setAttribute("playsinline","");
       a.setAttribute("webkit-playsinline","");
       /* DOM에 붙여 두면 재생 중 GC로 끊기는 일이 없다 (화면에는 보이지 않게) */
@@ -3995,7 +4006,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     try{
       window.speechSynthesis.cancel();
       var u=new window.SpeechSynthesisUtterance(String(text||"").replace(/["'\u201c\u201d]/g,""));
-      u.lang="en-US"; u.rate=AV().rate; u.pitch=AV().pitch;
+      u.lang="en-US"; u.rate=ttsRate(); u.pitch=AV().pitch;
       if(!voicePick) voicePick=pickVoice();
       if(voicePick) u.voice=voicePick;
       window.speechSynthesis.speak(u);
@@ -4021,6 +4032,19 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       finishClip();                    /* → clipDone → enterWaiting(듣기) */
       return;
     }
+    /* 구간 시작으로 이동(seek)하지 못한 채 파일 첫부분이 흘러나오는 경우가 있다.
+       (Range 요청을 안 받는 서버·느린 회선) 그대로 두면 엉뚱한 소리가 구간 끝까지 나오므로,
+       2.5초 안에 제자리를 찾지 못하면 다시 이동시키고, 두 번 실패하면 그 대사는 TTS로 넘긴다. */
+    if(typeof c.start==="number" && t < c.start-2){
+      if(!clipSeekAt) clipSeekAt=Date.now();
+      if(Date.now()-clipSeekAt>2500){
+        clipSeekAt=Date.now(); clipSeekTries++;
+        try{ a.currentTime=c.start; }catch(e){}
+        if(clipSeekTries>=2){ clipTtsFallback(clipText); return; }
+      }
+      return;
+    }
+    clipSeekAt=0;
     if(a.paused){
       if(Date.now()-(clipWaitAt||0) > 6000) finishClip();   /* 6초 넘게 소리가 없으면 이 턴을 정리 */
       return;
@@ -4046,7 +4070,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
 
   /* 자동재생이 막히거나 파일을 못 읽는 기기 — 같은 분량만큼 TTS로 읽고 다음으로 넘어간다 */
   function clipTtsFallback(text){
-    var ms=Math.max(1800, Math.min(12000, String(text||"").length*95));
+    var ms=Math.max(2000, Math.min(14000, String(text||"").length*95/SPEED));
     clipActive=false; clipCur=null; stopClipTimer();
     if(S.voice) speakTTS(text);
     setTimeout(function(){
@@ -4077,6 +4101,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     if(!document.body.classList.contains("ended")) voiceSet("speaking");
     if(!S.voice){ clipDone=null; return; }
     var a=audioFor();
+    try{ if(a){ a.playbackRate=SPEED; a.defaultPlaybackRate=SPEED; } }catch(e){}
     if(!a || !clip){ clipDone=null; speakTTS(text); return; }
     var seeked=false;
     var begin=function(){
@@ -4088,7 +4113,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       clipWaitAt=Date.now();
       if(!clipTimer) runClip(clip);
     };
-    clipActive=true; clipCur=clip;
+    clipActive=true; clipCur=clip; clipSeekAt=0; clipSeekTries=0;
     var isNew = a.getAttribute("data-src")!==clip.src;
     if(isNew){
       a.setAttribute("data-src",clip.src);
@@ -6013,7 +6038,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   /* 예시 문장은 읽기·참고용. 눌러도 다음 턴으로 넘어가지 않는다. */
   function showChips(t){
     var ai=!!(S.aiTurn && S.aiTurn.en);
-    var list=(ai ? aiScaffold(S.aiTurn.en).chips : (t.chips||[]));
+    var list=(ai ? (S.aiTurn.chips || aiScaffold(S.aiTurn.en).chips) : (t.chips||[]));
     var h='<div class="chips-hint">'+(ai
       ? "💬 참고용 뼈대예요 · 자유롭게 말해도 좋아요"
       : (t.phase==="teach"
@@ -6072,7 +6097,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     noteWords(t.words);
     var turnAt=S.turn;
     S.waiting=true; S.listening=false;
-    S.tries=0; S.echo=false; S.follow=null;
+    S.tries=0; S.echo=false; S.follow=null; S.easyWait=null; S.easyKey="";
     clearTimeout(S.suggestTimer); clearTimeout(S.thinkTimer);
     stopRec(); removeListeningRow();
     setMood("happy");
@@ -6127,7 +6152,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       (t.words||[]).forEach(function(w){ words+='<span class="hp-word"><b>'+esc(w[0])+'</b> · '+esc(w[1])+'</span>'; });
     }
     var ko = over ? (over.ko||"") : koOf(t);
-    var pat = over ? aiScaffold(over.en).pattern : t.pattern;
+    var pat = over ? (over.pattern || aiScaffold(over.en).pattern) : t.pattern;
     el.hintPanel.innerHTML='<div class="hp-ko"><span class="hp-ko-k">한국어</span>'+esc(ko)+'</div>'
       +'<div class="hp-words">'+words+'</div>'
       +(pat?'<div class="hp-pattern">이렇게 말해 봐요 <code>'+esc(pat)+'</code></div>':'');
@@ -6503,7 +6528,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       h+="<span class='fx'><span class='mdl'>고친 문장: "+esc(fixed)+"</span></span>";
     }
     if(alt) h+="<span class='fx'><span class='alt'>다른 정답 표현: <b>"+esc(alt)+"</b> — 이렇게 말해도 정답이에요.</span></span>";
-    h+="<span class='rt'>방금 고친 문장이나 다른 정답을 따라 말해 볼까요?</span>";
+    h+="<span class='rt' data-teach='0'>🎧 좋은 문장을 두 번 들려드릴게요. <b>따라해 보세요!</b></span>";
     return h;
   }
 
@@ -6524,6 +6549,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       ok:{type:"BOOLEAN"},
       fix:{type:"STRING"}, alt:{type:"STRING"},
       stayOnTurn:{type:"BOOLEAN"},
+      unrelated:{type:"BOOLEAN"},
+      easyEn:{type:"STRING"}, easyKo:{type:"STRING"},
       correction:{type:"STRING"}, tip:{type:"STRING"}, mood:{type:"STRING"}
     },
     required:["en","ko","ok","fix","alt","stayOnTurn","tip","mood"]
@@ -6598,6 +6625,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       "12. Stay in character. Never mention that you are an AI or a language model.",
       "13. This lesson lasts about 15 minutes. Keep the conversation alive with warm follow-up questions for up to 18 turns. Never wrap up early.",
       "14. If a photo is attached, talk about specific things you can actually see in it (food, objects, colors, brands, people's expressions).",
+      "15. 'unrelated': set true ONLY when her answer has nothing to do with your question (she talks about a completely different thing and does not answer what you asked). Then set 'ok': false and 'stayOnTurn': true, and 'en' = a short kind check like 'Did you understand the question?'.",
+      "16. When 'unrelated' is true, 'easyEn' = a much easier version of the SAME question: either a yes/no question (Do you like Roblox? Yes, or no?) or an A-or-B choice using two short A2 sentences. 'easyKo' = its polite Korean meaning. After the easy question, accept a short 'yes'/'no' answer as ok: true and continue warmly.",
+      "17. 'unrelated' is false in every other case (then 'easyEn' and 'easyKo' are empty strings). Never use 'unrelated' twice for the same question.",
       "Return JSON only, matching the schema."
     ];
     return lines.join("\n");
@@ -6688,6 +6718,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       fix: fix,
       alt: alt,
       stayOnTurn: stay,
+      unrelated: !!o.unrelated,
+      easyEn: cleanLine(o.easyEn),
+      easyKo: String(o.easyKo||"").trim(),
       correction: fix,
       tip: String(o.tip||"").trim(),
       mood: mood
@@ -6717,18 +6750,19 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var called=false;
     var fin=function(){ if(called) return; called=true; if(done) done(); };
     var t=String(text||"");
-    var fallback=function(){ setTimeout(fin, Math.max(2600, Math.min(9000, t.length*90))); };
+    /* 0.9배속이면 같은 문장이 1/0.9배 길어진다 — 시간 대체 타이머도 그만큼 늘린다 */
+    var fallback=function(){ setTimeout(fin, Math.max(3000, Math.min(11000, t.length*90/SPEED))); };
     if(!S.voice){ setTimeout(fin, 700); return; }
     if(!canSpeak()){ fallback(); return; }
     try{
       window.speechSynthesis.cancel();
       var u=new window.SpeechSynthesisUtterance(t.replace(/["'\u201c\u201d]/g,""));
-      u.lang="en-US"; u.rate=AV().rate; u.pitch=AV().pitch;
+      u.lang="en-US"; u.rate=ttsRate(); u.pitch=AV().pitch;
       if(!voicePick) voicePick=pickVoice();
       if(voicePick) u.voice=voicePick;
       u.onend=fin; u.onerror=fin;
       window.speechSynthesis.speak(u);
-      setTimeout(fin, Math.max(4500, Math.min(12000, t.length*110)));
+      setTimeout(fin, Math.max(5200, Math.min(14000, t.length*110/SPEED)));
     }catch(e){ fin(); }
   }
 
@@ -6792,6 +6826,13 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var bad=ai.ok===false && ai.stayOnTurn!==false;
     var triesNow=(S.follow && S.follow.turn===S.turn) ? S.follow.tries : 0;
 
+    /* 질문과 전혀 다른 대답 — '이해 못했나요?' 되물은 뒤 더 쉬운 질문으로 한 번만 다시 묻는다 */
+    if(ai.unrelated && S.easyKey!==turnKey()){
+      /* aiAnswer가 이미 내 말풍선을 남겼으니 여기서는 다시 그리지 않는다 */
+      askEasier(t, said, {en:ai.easyEn || "", ko:ai.easyKo || ""}, {noMe:true});
+      return;
+    }
+
     if(bad && differs && triesNow<2){
       var alt=cleanLine(ai.alt) || pickAlt(t, said, fix);
       var follow=setFollow(t, said, fix, alt, ai);
@@ -6802,7 +6843,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
         +"<span class='fx'><span class='bad'>"+esc(said)+"</span> → <span class='good'>"+esc(fix)+"</span>"
         +(ai.tip?" <span class='why'>— "+esc(ai.tip)+"</span>":"")+"</span>";
       if(follow.alt) html+="<span class='fx'><span class='alt'>다른 정답 표현: <b>"+esc(follow.alt)+"</b> — 이렇게 말해도 정답이에요.</span></span>";
-      html+="<span class='rt'>방금 고친 문장이나 다른 정답을 따라 말해 볼까요?</span>";
+      html+="<span class='rt' data-teach='0'>🎧 좋은 문장을 두 번 들려드릴게요. <b>따라해 보세요!</b></span>";
       var cd=addMiaHTML(html, {correct:true});
       if(el.waitRow){
         el.waitRow.hidden=false;
@@ -6814,7 +6855,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
         voiceSet("listening");
         followArm(t||EMPTY_TURN, cd && cd.querySelector(".bubble"));
       };
-      if(S.voice) speakTtsThen(fix, function(){ setTimeout(sayAlt, 240); });
+      if(S.voice) teachTwice(fix, cd && cd.querySelector(".bubble"), sayAlt, t);
       else setTimeout(sayAlt, 320);
       return;
     }
@@ -7270,6 +7311,16 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       acceptAnswer(t, said, {ok:true, soft:true}, {soft:true});
       return;
     }
+    /* 더 쉬운 질문에 대한 대답 — 예/아니오나 두 문장 중 하나만 말해도 통과시킨다 */
+    if(!S.aiMode && S.easyWait && S.easyWait.turn===S.turn && !S.follow){
+      var ez=easyEvaluate(said, S.easyWait.opts);
+      S.easyWait=null;
+      if(ez.ok){ acceptAnswer(t, said, {ok:true, easy:true}, {easy:true}); return; }
+    }
+    /* 퀘스트에서 질문과 전혀 다른 화제의 대답 — 한 턴에 한 번만 되묻고 더 쉽게 다시 묻는다 */
+    if(!S.aiMode && !S.follow && offTopic(said, t) && S.easyKey!==turnKey()){
+      askEasier(t, said); return;
+    }
     /* 실시간 AI 모드 — 규칙 엔진 대신 Gemini가 교정과 다음 질문을 만든다 */
     if(S.aiMode){ S.follow=null; aiAnswer(t || EMPTY_TURN, said); return; }
     S.waiting=false;
@@ -7322,6 +7373,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var rtClip=clipFor(S.scenario.id, S.turn, "r");
     if(flags && flags.follow){
       rt=(S.avatar==="roger") ? "You said it exactly! Nice, let's keep going." : "완벽해요! 방금 고친 문장을 그대로 말했어요. 👏";
+      rtClip=null;
+    } else if(flags && flags.easy){
+      rt=(S.avatar==="roger") ? "See? Simple. That's the answer." : "바로 그거예요! 이제 같은 질문에 문장으로도 답할 수 있어요. 😊";
       rtClip=null;
     } else if(flags && flags.soft){
       rt=(S.avatar==="roger") ? "Good try! Let's go on together." : "괜찮아요, 오늘 조금씩 늘면 돼요. 다음으로 넘어갈게요.";
@@ -7405,9 +7459,235 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
          이 녹음이 끝나 마이크를 놓은 뒤에야 음성인식을 건다 (동시 점유 없음) */
       followArm(t, d && d.querySelector(".bubble"));
     };
-    if(follow.fixed && S.voice) speakTtsThen(follow.fixed, function(){ setTimeout(sayAlt, 240); });
+    /* 같은 문장을 두 번 들려주며 '따라해 보세요'로 가르친 뒤 Yuni 차례 */
+    if(follow.fixed && S.voice) teachTwice(follow.fixed, d && d.querySelector(".bubble"), sayAlt, t);
     else setTimeout(sayAlt, 320);
   }
+
+  /* ==================================================================
+     따라 말하기 2회 — 오답일 때 고친 문장을 두 번 들려주며 '따라해 보세요'
+       · 원어민 mp3 클립이 있으면 그 구간을, 없으면 예비 TTS로 두 번 읽는다
+       · 교정 카드의 안내 줄(data-teach)에 1/2 → 2/2 회차를 표시한다
+     ================================================================== */
+  function teachTwice(text, host, done, t){
+    var line=cleanLine(text);
+    if(!line){ if(done) done(); return; }
+    var label=null;
+    try{ label=host ? host.querySelector("[data-teach]") : null; }catch(e){ label=null; }
+    var clip=nativeClipFor(line), voiced=line;
+    if(!clip && t){
+      /* 고친 문장의 원어민 구간이 없으면, 그 문장을 그대로 품은 모범 문장 구간을 들려준다
+         (예: "I like Roblox." → "Yes, I like Roblox. My favorite game is Tower of Hell.") */
+      var model=cleanLine(modelOf(t));
+      if(model && sharedWords(line, model)>=2 && normEn(model).indexOf(normEn(line))>=0){
+        var mc=nativeClipFor(model);
+        if(mc){ clip=mc; voiced=model; }
+      }
+    }
+    var round=0;
+    var step=function(){
+      round++;
+      if(round>2){
+        if(label) label.innerHTML="🎧 이제 <b>따라 말해 보세요!</b>";
+        if(done) setTimeout(done, 260);
+        return;
+      }
+      if(label) label.innerHTML="🎧 이렇게 말해요. <b>따라해 보세요!</b> ("+round+"/2)";
+      var next=function(){ setTimeout(step, 520); };
+      if(!S.voice){ setTimeout(step, 520); return; }
+      if(clip) speakClip(clip, voiced, next);
+      else speakTtsThen(line, next);
+    };
+    step();
+  }
+
+  /* ==================================================================
+     퀘스트 대화 — 질문과 전혀 다른 대답이면 되물어 보고 더 쉬운 질문으로
+       · 규칙 모드: 어휘가 질문·예시와 하나도 겹치지 않으면 '동떨어진 대답'으로 본다
+       · AI 모드: Gemini가 unrelated=true 로 알려 주면 같은 흐름을 탄다
+       · 무한 루프 방지 — 한 턴에 쉬운 질문은 한 번만
+     ================================================================== */
+  function turnKey(){ return (S.scenario?S.scenario.id:"")+"#"+S.turn; }
+  /* 15분 수다 퀘스트(사진 수다·자유 수다 포함)인가 — 정규 18강은 교안 흐름을 그대로 둔다 */
+  function isQuestTalk(){
+    var s=S.scenario;
+    if(!s) return false;
+    return !!(s.aiFree || s.id==="photo" || ORDER.indexOf(s.id)>=0);
+  }
+  /* 화제와 무관한 일반 동사·부사 — 이것들만 겹쳐서는 '같은 화제'로 보지 않는다 */
+  var TOPIC_GENERIC={like:1,love:1,play:1,played:1,want:1,go:1,went:1,have:1,has:1,had:1,do:1,does:1,did:1,
+    think:1,feel:1,get:1,got:1,use:1,make:1,made:1,take:1,took:1,eat:1,ate:1,watch:1,watched:1,read:1,
+    very:1,really:1,lot:1,much:1,many:1,some:1,any:1,also:1,just:1,now:1,today:1,yes:1,no:1,
+    thank:1,thanks:1,sorry:1,know:1,well:1,again:1,too:1,more:1,most:1,one:1,two:1,three:1,
+    time:1,day:1,thing:1,things:1,something:1,people:1,home:1,school:1,best:1,favorite:1};
+  function stem(w){
+    var x=String(w||"");
+    if(/ies$/.test(x) && x.length>4) return x.slice(0,-3)+"y";
+    if(/(ches|shes|sses|xes)$/.test(x)) return x.slice(0,-2);
+    if(/[^s]s$/.test(x) && x.length>3) return x.slice(0,-1);
+    if(/ied$/.test(x) && x.length>4) return x.slice(0,-3)+"y";
+    if(/ed$/.test(x) && x.length>4) return x.slice(0,-2);
+    if(/ing$/.test(x) && x.length>5) return x.slice(0,-3);
+    return x;
+  }
+  function topicWords(s){
+    var out=[], w=normEn(s).split(" ");
+    for(var i=0;i<w.length;i++){
+      var x=w[i];
+      if(!x || x.length<3 || STOP[x] || TOPIC_GENERIC[x]) continue;
+      var k=stem(x);
+      if(!k || k.length<3 || STOP[k] || TOPIC_GENERIC[k]) continue;
+      if(out.indexOf(k)<0) out.push(k);
+    }
+    return out;
+  }
+  /* 이번 턴 질문·예시·패턴·필수 단어가 가리키는 화제 어휘 */
+  function turnContext(t){
+    if(!t) return [];
+    var src=[];
+    src.push(t.mia||"", t.roger||"");
+    src.push(String(t.pattern||"").replace(/_+/g," "));
+    src.push(t.better||"");
+    (t.chips||[]).forEach(function(c){ src.push(c); });
+    if(t.board){
+      src.push(t.board.title||"", t.board.formula||"");
+      (t.board.rows||[]).forEach(function(r){ if(r) src.push(r.join(" ")); });
+    }
+    var out=topicWords(src.join(" "));
+    (t.words||[]).forEach(function(w){
+      var k=w ? stem(normEn(w[0])) : "";
+      if(k && k.length>=3 && !STOP[k] && out.indexOf(k)<0) out.push(k);
+    });
+    return out;
+  }
+  /* 질문·예시와 화제 어휘가 하나도 겹치지 않는 대답인가 */
+  function offTopic(said, t){
+    if(!isQuestTalk()) return false;
+    if(hasHangul(said)) return false;              /* 한국어 대답은 기존 ko 교정으로 */
+    var sw=topicWords(said);
+    if(sw.length<1) return false;                  /* yes/no·인사말 같은 짧은 대답은 대상 아님 */
+    if(normEn(said).split(" ").length<3) return false;
+    var ctx=turnContext(t);
+    if(!ctx.length) return false;
+    for(var i=0;i<sw.length;i++){ if(ctx.indexOf(sw[i])>=0) return false; }
+    return true;
+  }
+  var YESNO_START=/^(do|does|did|are|is|was|were|am|can|could|will|would|have|has|may|should)\b/i;
+  var YES_ANS={do:"Yes, I do.",does:"Yes, she does.",did:"Yes, I did.",are:"Yes, I am.",is:"Yes, it is.",
+    am:"Yes, I am.",was:"Yes, I was.",were:"Yes, they were.",can:"Yes, I can.",could:"Yes, I could.",
+    will:"Yes, I will.",would:"Yes, I would.",have:"Yes, I have.",has:"Yes, she has.",may:"Yes, I may.",should:"Yes, I should."};
+  /* 더 쉬운 질문 만들기 — 예/아니오 질문이면 Yes/No, 아니면 두 문장 중 하나 고르기 */
+  function easyQuestion(t, over){
+    var raw=cleanLine((t && (t.mia||lineOf(t)))||"");
+    /* 인사말이 붙은 줄에서 실제 질문 문장만 골라 낸다 (Hi Yuni! Do you like Roblox? → Do you like Roblox?) */
+    var qs=raw.match(/[^.!?]*\?/g);
+    var q=(qs && qs.length) ? cleanLine(qs[qs.length-1]) : raw;
+    var modelQ=q.replace(/[.?!]+$/,"");
+    var list=[];
+    if(t){
+      (t.chips||[]).forEach(function(c){ var v=cleanLine(c); if(v && v.indexOf("___")<0) list.push(v); });
+      var mv=cleanLine(modelOf(t));
+      if(mv && mv.indexOf("___")<0 && list.indexOf(mv)<0) list.push(mv);
+    }
+    var en="", ko="", pattern="", chips=[], A="", B="";
+    if(over && over.en){
+      en=cleanLine(over.en);
+      ko=String(over.ko||"").trim() || "같은 질문을 더 쉽게 물어볼게요. 짧게 대답해 보세요.";
+      var sc=aiScaffold(en);
+      pattern=sc.pattern; chips=sc.chips.slice(0,2);
+      A=chips[0]||""; B=chips[1]||"";
+      return {en:en, ko:ko, pattern:pattern, chips:chips, a:A, b:B};
+    }
+    if(YESNO_START.test(modelQ)){
+      var v=(modelQ.split(" ")[0]||"").toLowerCase();
+      var yes=YES_ANS[v] || "Yes.";
+      var no=yes.replace(/^Yes/,"No").replace(/\bdo\.$/,"don't.").replace(/\bdoes\.$/,"doesn't.")
+                 .replace(/\bam\.$/,"'m not.").replace(/\bis\.$/,"isn't.").replace(/\bare\.$/,"aren't.")
+                 .replace(/\bcan\.$/,"can't.").replace(/\bwill\.$/,"won't.").replace(/\bhave\.$/,"haven't.");
+      en=modelQ+"? Yes, or no?";
+      ko="같은 질문을 더 쉽게 물어볼게요. 예(Yes)인지 아니오(No)인지만 말해 주세요.";
+      pattern="Yes, I do. / No, I don't.";
+      chips=[yes,no]; A=yes; B=no;
+    } else if(list.length>=2){
+      A=list[0]; B=list[1];
+      en="Let's make it easier. Say just one of these two: \""+A+"\" or \""+B+"\"?";
+      ko="같은 질문을 더 쉽게 물어볼게요. 두 문장 중에 하나만 골라 따라 말해 보세요.";
+      pattern=A; chips=[A,B];
+    } else {
+      var one=list[0]||cleanLine(modelOf(t));
+      A=one||""; B="";
+      en="Let's make it easier. "+(one?"Say this one: \""+one+"\"?":"Just answer with one short sentence.");
+      ko="같은 질문을 더 쉽게 다시 물어볼게요. 짧은 문장 하나면 충분해요.";
+      pattern=one||"I ___ ."; chips=one?[one]:[];
+    }
+    return {en:en, ko:ko, pattern:pattern, chips:chips, a:A, b:B};
+  }
+  /* 쉬운 질문에 대한 대답인가 — 예/아니오, 두 문장 중 하나, 또는 화제 어휘 하나 */
+  function easyEvaluate(said, opts){
+    var n=normEn(said);
+    if(!n || hasHangul(said)) return {ok:false};
+    if(/^(yes|yeah|yep|sure|ok|okay|of course)\b/.test(n)) return {ok:true, kind:"yes"};
+    if(/^(no|nope|not really|never|not at all)\b/.test(n)) return {ok:true, kind:"no"};
+    for(var i=0;i<(opts||[]).length;i++){
+      var o=opts[i];
+      if(o && similarEnough(said, o)) return {ok:true, kind:"choice"};
+    }
+    var t=(S.scenario && S.scenario.turns && S.scenario.turns[S.turn]) || null;
+    var ctx=turnContext(t);
+    var sw=topicWords(said);
+    for(var j=0;j<sw.length;j++){ if(ctx.indexOf(sw[j])>=0) return {ok:true, kind:"topic"}; }
+    return {ok:false};
+  }
+  /* '질문을 잘 이해하지 못했나요?' 되묻고 더 쉬운 질문을 다시 낸다 (한 턴에 한 번) */
+  function askEasier(t, said, over, opts){
+    var ez=easyQuestion(t, over);
+    if(!ez || !ez.en) return;
+    S.easyKey=turnKey();
+    S.tries=0; S.combo=0; S.follow=null;
+    hfHalt(); stopRec(); stopSpeak(); removeListeningRow();
+    S.listening=false;
+    clearGate(); el.chips.innerHTML="";
+    if(el.chipNote) el.chipNote.hidden=true;
+    el.waitRow.hidden=true;
+    if(!(opts && opts.noMe)) addMe(said);
+    /* 규칙 모드에서만 앱이 쉬운 대답을 직접 통과시킨다 (AI 모드는 Gemini가 판정) */
+    S.easyWait = S.aiMode ? null : {turn:S.turn, opts:[ez.a||"", ez.b||""]};
+    setMood(S.avatar==="roger" ? "sass" : "wow", 1700);
+    popMood(S.avatar==="roger" ? "😹" : "🤔");
+    var d=addMiaHTML("<span>🤔 <b>질문을 잘 이해하지 못했나요?</b> <span class='why'>Did you understand the question?</span><br>"
+      +"<span class='why'>괜찮아요. 같은 질문을 더 쉽게 물어볼게요.</span></span>", {correct:true});
+    gsapFrom(d, {opacity:0, y:12, duration:.3, ease:"power2.out"});
+    chatScroll();
+    S.aiTurn={en:ez.en, ko:ez.ko, pattern:ez.pattern, chips:ez.chips};
+    if(S.aiMode){
+      S.aiHist.push({role:"user", text:said});
+      S.aiHist.push({role:"model", text:ez.en});
+      if(S.aiHist.length>16) S.aiHist=S.aiHist.slice(-16);
+    }
+    var after=function(){
+      if(!S.inCall || !S.scenario) return;
+      addMia(ez.en, {ko:ez.ko});
+      S.aiLastLine=ez.en;
+      S.waiting=true; S.listening=false;
+      prepareAnswer(t, S.aiTurn);
+      if(el.waitRow){
+        el.waitRow.hidden=false;
+        el.waitText.textContent="🎙️ 더 쉬운 질문이에요. 예(Yes)나 아니오(No), 또는 예시 문장 중 하나만 말해 보세요.";
+      }
+      micIdle(t);
+      showChips(t);            /* 쉬운 질문의 예시는 20초를 기다리지 않고 바로 보여 준다 */
+      chatScroll();
+      setTimeout(function(){ if(S.inCall && S.waiting) hfArm(t); }, 380);
+    };
+    voiceSet("speaking");
+    if(S.voice) speakTtsThen(ez.en, after);
+    else setTimeout(after, 700);
+  }
+  try{ if(window.__CE_TEST) window.__ceTurn={ answer:answer, evaluate:evaluate, offTopic:offTopic,
+    easyQuestion:easyQuestion, easyEvaluate:easyEvaluate, askEasier:askEasier, teachTwice:teachTwice,
+    turnContext:turnContext, topicWords:topicWords, nativeClipFor:nativeClipFor, ttsRate:ttsRate,
+    aiPrompt:aiSystemPrompt, aiSchema:AI_SCHEMA, aiParse:aiParseJSON,
+    audio:function(){ return audioEl; }, state:function(){ return S; }, speed:function(){ return SPEED; } }; }catch(e){}
 
   /* =================================================================
      레슨 인사이트(Preply 스타일) + 3문장 미니 영작(TalkStation)
