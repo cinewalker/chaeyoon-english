@@ -715,6 +715,15 @@
   .chat-img{max-width:100%;width:100%;border-radius:10px;display:block;border:1px solid rgba(255,255,255,.35)}
   .bubble.has-img{padding:4px}
   .msg.has-replay .bubble{max-width:84%}
+  /* v12 복습 수업 한글 자막 — 영어 바로 아래, 한 단계 작고 차분한 잉크 (크림 양피지 위 8.4:1) */
+  .mia-ko{
+    display:block;margin-top:4px;padding-top:4px;
+    border-top:1px dashed rgba(169,127,42,.34);
+    font-family:"Pretendard",sans-serif;font-weight:500;
+    font-size:clamp(11.5px,.84em,13.5px);line-height:1.5;
+    color:#4A3A66;letter-spacing:0;
+    word-break:keep-all;overflow-wrap:anywhere;
+  }
   .replay{
     flex:0 0 auto;align-self:flex-end;
     width:26px;height:26px;border-radius:50%;
@@ -3888,7 +3897,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     aiHist:[],     /* Gemini에 보낼 대화 기억 [{role,text}] */
     aiTurn:null,   /* 지금 턴의 AI 대사 {en,ko} */
     aiLastLine:"", /* 방금 들려준 선생님 말 (히스토리 시작점) */
-    aiFails:0
+    aiFails:0,
+    reviewMode:false   /* v12: 이미 수료한 정규 강좌를 [복습]으로 다시 도는 중 — 강사 말풍선에 한글 자막 병기 */
   };
 
   var $=function(id){ return document.getElementById(id); };
@@ -4655,14 +4665,27 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   function chatClear(){ el.chat.innerHTML=""; }
   function chatScroll(){ el.chat.scrollTop=el.chat.scrollHeight+200; }
 
+  /* v12 복습 수업의 한글 자막 — 영어 대사 바로 아래에 붙일 한국어. 없으면 빈 문자열 */
+  function miaKoOf(text, opts){
+    if(!S.reviewMode) return "";
+    var ko=String((opts && opts.ko) || "").replace(/\s+/g," ").trim();
+    if(!ko) return "";
+    /* 선생님이 이미 한국어로 말한 대사(칭찬·안내)에는 자막을 겹쳐 붙이지 않는다 */
+    if(hasHangul(text)) return "";
+    if(ko===String(text||"").replace(/\s+/g," ").trim()) return "";
+    return ko;
+  }
+
   function addMia(text, opts){
     var d=document.createElement("div");
     var clip=opts&&opts.clip;
     d.className="msg mia"+(clip?" has-replay":"");
     var av=AV();
-    /* 수업 중에는 영어만 보여 준다 — 한글 해석은 수업이 끝난 뒤 복습 화면(#endSheet)에서 함께 본다 */
+    /* 수업 중에는 영어만 보여 준다 — 한글 해석은 수업이 끝난 뒤 복습 화면(#endSheet)에서 함께 본다.
+       단, 이미 수료한 강좌를 [복습]으로 다시 도는 수업(reviewMode)에서는 영어 바로 아래에 한글 자막을 병기한다 */
     if(!(opts && (opts.noreview || opts.react))) noteTeacherLine(text, opts&&opts.ko, clip);
-    d.innerHTML='<div class="av'+(S.avatar==="roger"?' roger':'')+'">'+av.letter+'</div><div class="bubble'+(opts&&opts.react?' react':'')+'">'+esc(text)+'</div>'
+    var koLine=miaKoOf(text, opts);
+    d.innerHTML='<div class="av'+(S.avatar==="roger"?' roger':'')+'">'+av.letter+'</div><div class="bubble'+(opts&&opts.react?' react':'')+'">'+esc(text)+(koLine?'<span class="mia-ko">'+esc(koLine)+'</span>':'')+'</div>'
       +(clip?'<div class="rbtns"><button class="replay" aria-label="다시 듣기">🔊</button><button class="replay twice" aria-label="2번 연속 듣기 (칼란식)">🔁</button></div>':'');
     if(clip){
       var rb=d.querySelector(".replay:not(.twice)");
@@ -4970,6 +4993,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.lessonDone=false;
     S.scenario=s; S.turn=0; S.answers=[]; S.waiting=false; S.listening=false; S.fixes=[]; S.words=[]; S.combo=0;
     reviewReset();
+    /* v12 복습 모드 — 정규 강좌(CURR_MAP)이면서 이미 수료한 강좌(lsGet(P.CC+id))일 때만 켠다.
+       신규 정규 강좌·퀘스트·프리토킹은 false (수업 중에는 영어만) */
+    S.reviewMode = !!(CURR_MAP[id] && lsGet(P.CC+id));
     /* 이번 수업을 실시간 AI로 할지 결정 — 키·네트워크가 없으면 자동으로 내장 시나리오.
        정규 18강은 교안·진도·MP3 스프라이트 흐름을 지키기 위해 항상 대본 모드로 둔다. */
     S.aiMode = aiCanStart() && aiScenario(s.id);
@@ -6724,6 +6750,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   }
   /* 상단 진행 표시 — AI 15분 수다 / 정규 20분 강의 / 짧은 퀘스트를 구분 */
   function courseLabel(n){
+    if(S.reviewMode) return "🔁 복습 · "+n;
     if(S.aiMode) return "AI · 15분 · "+n;
     if(S.scenario && CURR_MAP[S.scenario.id]) return "⏱️ 약 20분 · "+n;
     return "⏱️ 약 2분 · "+n;
@@ -8142,6 +8169,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.inCall=false; S.waiting=false; S.listening=false;
     S.follow=null; S.tries=0; S.echo=false;
     S.aiMode=false; S.aiTurn=null; S.aiHist=[]; S.aiLastLine="";
+    S.reviewMode=false;   /* v12: 복습 표시는 이 수업 안에서만 */
     removeThinkingRow();
     voiceSettleStop(); VOICE.live="";
     voicePaint("off");

@@ -1,5 +1,5 @@
 /* Yuni 화상영어 — 홈 화면에 추가했을 때 앱처럼 열리고, 한 번 연 뒤에는 오프라인에서도 뜨도록 */
-const CACHE = "chaeyoon-english-v11";  /* v11: 실제 사용 진단 로그(Supabase, 화면을 막지 않는 백그라운드 전송) */
+const CACHE = "chaeyoon-english-v12";  /* v12: 수료한 정규 강좌를 [복습]으로 다시 돌 때 강사 말풍선 영어 아래 한글 자막 */
 const SHELL = [
   "./",
   "./index.html",
