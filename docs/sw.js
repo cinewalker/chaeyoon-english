@@ -1,5 +1,5 @@
 /* Yuni 화상영어 — 홈 화면에 추가했을 때 앱처럼 열리고, 한 번 연 뒤에는 오프라인에서도 뜨도록 */
-const CACHE = "chaeyoon-english-v12";  /* v12: 수료한 정규 강좌를 [복습]으로 다시 돌 때 강사 말풍선 영어 아래 한글 자막 */
+const CACHE = "chaeyoon-english-v13";  /* v13: 수다 퀘스트 풀 18종 로테이션 — 완료한 퀘스트는 뒤로, 새 퀘스트가 앞으로 + 새 퀘스트 원어민 음성 */
 const SHELL = [
   "./",
   "./index.html",
