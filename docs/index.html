@@ -253,9 +253,10 @@
     background:var(--mint-soft);border-radius:999px;padding:4px 9px;
   }
   /* v13 퀘스트 풀 배지 — 새 퀘스트(NEW)와 누적 완료 횟수. 카드 메타 줄 안에서만 조용히 */
-  .quest .q-meta .q-new{
-    font-size:10px;font-weight:800;letter-spacing:.03em;color:var(--gold-3);
-    background:var(--gold-soft);border:1px solid var(--gold-line);
+  .quest .q-title .q-new{
+    display:inline-block;margin-left:6px;vertical-align:2px;
+    font-family:"Pretendard",sans-serif;font-size:10px;font-weight:800;letter-spacing:.03em;
+    color:var(--gold-3);background:var(--gold-soft);border:1px solid var(--gold-line);
     border-radius:999px;padding:2px 6px;line-height:1.2;
   }
   .quest .q-meta .q-hist{color:var(--mint);font-weight:700}
@@ -3589,8 +3590,8 @@
     var hist = st.n>0 ? '<span class="dot"></span><span class="q-hist">'+st.n+'회 완료</span>' : '';
     return '<button class="quest" data-k="'+s.id+'" data-go="'+s.id+'">'
       + '<div class="q-emoji">'+s.emoji+'</div>'
-      + '<div class="q-body"><div class="q-title">'+esc(s.title)+'</div>'
-      + '<div class="q-meta">'+isNew+'<span>'+esc(s.short)+'</span><span class="dot"></span><span>'+(s.aiFree?"AI 프리토킹":"15분")+'</span><span class="dot"></span><span class="mono">최대 +'+((18*PT.SAY)+PT.QUEST)+'p</span>'+hist+'</div></div>'
+      + '<div class="q-body"><div class="q-title">'+esc(s.title)+isNew+'</div>'
+      + '<div class="q-meta"><span>'+esc(s.short)+'</span><span class="dot"></span><span>'+(s.aiFree?"AI 프리토킹":"15분")+'</span><span class="dot"></span><span class="mono">최대 +'+((18*PT.SAY)+PT.QUEST)+'p</span>'+hist+'</div></div>'
       + badge
       + '</button>';
   }
