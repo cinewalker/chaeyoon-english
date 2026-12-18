@@ -3537,6 +3537,7 @@
      완료 기록은 지금까지와 똑같이 cc.quest.<날짜>.<id> 한 칸만 쓴다(기존 저장값 그대로 이어짐). */
   var QUEST_POOL = ["roblox","musical","winter","mara","daiso","free","cvstore","kpop","youtube","middleschool","webtoon","birthday","room","pets","delivery","cafe","playlist","dream"];
   var QUEST_SLOTS = 6;
+  var QUEST_NEW_FROM = 6;   /* QUEST_POOL에서 6번째부터가 v13에 새로 넣은 12종 */
   function questIsQuest(id){ return QUEST_POOL.indexOf(id)>=0; }
   function questLog(){
     var keys=allKeys(), out={}, pre=P.QUEST, td=today();
@@ -3563,7 +3564,12 @@
     });
     rank.sort(function(a,b){
       if(a.bucket!==b.bucket) return a.bucket-b.bucket;   /* 0 새 퀘스트 → 1 예전에 한 퀘스트 → 2 오늘 한 퀘스트 */
-      if(a.bucket===0) return a.i-b.i;                    /* 새 퀘스트는 풀에 넣은 순서대로 */
+      if(a.bucket===0){
+        /* v13에서 새로 넣은 12종(풀 6번째부터)을 먼저 보여 주고, 그다음 예전 6종의 안 해 본 것 */
+        var pa=(a.i>=QUEST_NEW_FROM?0:1), pb=(b.i>=QUEST_NEW_FROM?0:1);
+        if(pa!==pb) return pa-pb;
+        return a.i-b.i;
+      }
       if(a.last!==b.last) return a.last<b.last ? -1 : 1;  /* 오래전에 한 것이 앞, 최근 것이 뒤 */
       if(a.n!==b.n) return a.n-b.n;
       return a.i-b.i;
@@ -3579,7 +3585,7 @@
     var st=questStats(id);
     var badge = st.today ? '<span class="q-done">완료</span>' : '<span class="q-go">\u25B6</span>';
     /* NEW는 v13에서 새로 넣은 12종(풀 뒤쪽)에만 — 한 번도 안 한 새 주제라는 뜻 */
-    var isNew = (st.n===0 && !st.today && QUEST_POOL.indexOf(id)>=6) ? '<span class="q-new">NEW</span>' : '';
+    var isNew = (st.n===0 && !st.today && QUEST_POOL.indexOf(id)>=QUEST_NEW_FROM) ? '<span class="q-new">NEW</span>' : '';
     var hist = st.n>0 ? '<span class="dot"></span><span class="q-hist">'+st.n+'회 완료</span>' : '';
     return '<button class="quest" data-k="'+s.id+'" data-go="'+s.id+'">'
       + '<div class="q-emoji">'+s.emoji+'</div>'
