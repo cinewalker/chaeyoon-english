@@ -1,5 +1,5 @@
 /* Yuni 화상영어 — 홈 화면에 추가했을 때 앱처럼 열리고, 한 번 연 뒤에는 오프라인에서도 뜨도록 */
-const CACHE = "chaeyoon-english-v14";  /* v14: 교정 로직 수정(everyday·짧은 발화·K-pop 보정) + 단어 사이 긴 멈춤과 간투사를 기다려 주기 */
+const CACHE = "chaeyoon-english-v15";  /* v15: 오답 보기 alt 차단·문맥 발음 보정(mess→math)·부분 발화 과잉 칭찬 방지·다시 말하기·마이크 준비 표시 */
 const SHELL = [
   "./",
   "./index.html",
