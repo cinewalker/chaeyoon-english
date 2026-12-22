@@ -845,6 +845,20 @@
     background:linear-gradient(90deg,#C9B6FF,#8C6DFF);
     transition:width 1s linear;
   }
+  /* v17: 20초 카운트다운 '잠시 멈춤' 버튼 */
+  .chip-gate .cg-pause{
+    flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+    min-height:36px;min-width:36px;padding:4px 8px;border-radius:10px;
+    border:1.2px solid rgba(239,208,138,.72);background:rgba(239,208,138,.14);
+    color:#FFEDC4;font-family:"Pretendard",sans-serif;font-size:10px;font-weight:800;
+    line-height:1.1;white-space:nowrap;cursor:pointer;
+  }
+  .chip-gate .cg-pause:active{transform:scale(.96)}
+  .chip-gate.paused{border-style:solid;border-color:rgba(239,208,138,.9);background:rgba(239,208,138,.12)}
+  .chip-gate.paused .cg-ico{animation:none;opacity:.75}
+  .chip-gate.paused .cg-num{animation:none;opacity:.85}
+  .chip-gate.paused .cg-txt{color:#FFE7A8}
+  .chip-gate.paused .cg-bar{transition:none;background:linear-gradient(90deg,#EFD08A,#C79A3B)}
   /* 마지막 10초 — '첫 두 단어' 금빛 카드로 강조 */
   .chip-gate.hint{
     background:linear-gradient(160deg,rgba(232,184,74,.20),rgba(124,92,255,.14));
@@ -2561,6 +2575,40 @@
   .pf-rt{font-size:11px;font-weight:900;color:#7A4A05}
   .pf-tx{word-break:break-word}
   .pf-tr{font-size:10.5px;color:#6B5B80;word-break:break-word}
+  /* v17: 따라 읽기 녹음 + 단어별 첨삭 카드 */
+  .fr-target{margin:0;font-size:11px;line-height:1.45;color:#4A3A1E}
+  .fr-target b{font-weight:900;color:#6B4A10;margin-right:4px}
+  .fr-target span{font-weight:700;color:#3D2A05}
+  .fr-stop{align-self:flex-start;display:inline-flex;align-items:center;justify-content:center;gap:4px;
+    min-height:36px;padding:5px 12px;border-radius:10px;border:1.2px solid rgba(184,138,46,.6);
+    background:#FFFDF6;color:#6B4A10;font-family:"Pretendard",sans-serif;font-size:11px;font-weight:800}
+  .fr-stop:active{background:var(--gold-soft)}
+  .pf[data-state="stt"] .pf-rec,.pf[data-state="done"] .pf-rec{display:none}
+  .pf[data-state="stt"] .fr-stop,.pf[data-state="done"] .fr-stop{display:none}
+  .pf[data-state="stt"] .pf-x{display:none}
+  .fr-out{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .fr-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .fr-acc{margin-left:auto;font-size:10px;font-weight:800;color:#7A4A05;background:rgba(232,184,74,.18);
+    border:1px solid rgba(184,138,46,.35);border-radius:99px;padding:1px 7px;white-space:nowrap}
+  .fr-line{margin:0;font-size:12px;line-height:1.7;color:#3D2A05;word-break:keep-all}
+  .fr-w{display:inline-block;padding:0 1px;border-radius:4px}
+  .fr-w.ok{color:#1F6B57}
+  .fr-w.miss{color:#A5321F;background:#FFE3DA;border-bottom:2px solid #E8503F;font-weight:800}
+  .fr-w.bad{color:#7A3C12;background:#FFE9C7;border-bottom:2px solid #D99A2B;font-weight:800}
+  .fr-heard{margin:0;font-size:10.5px;line-height:1.5;color:#6B5B80;word-break:break-word}
+  .fr-tip{margin:0;font-size:11.5px;line-height:1.5;color:#3D2A05;word-break:keep-all}
+  .fr-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+  .fr-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:36px;padding:5px 10px;
+    border-radius:10px;border:1.2px solid var(--gold-line);background:#FFFDF6;color:#4A3408;
+    font-family:"Pretendard",sans-serif;font-size:11px;font-weight:800}
+  .fr-btn:active{transform:scale(.97);background:var(--gold-soft)}
+  .fr-acts .fx-listen{margin:0;min-height:36px;font-size:11px;padding:5px 10px}
+  /* 리프레이징 탭 — 따라 읽고 첨삭 받기 */
+  .fx-rec{display:inline-flex;align-items:center;gap:5px;margin-top:8px;margin-right:6px;padding:7px 10px;border-radius:10px;
+    border:1.2px solid var(--gold-line);background:#FFF8E8;color:#4A3408;font-size:11.5px;font-weight:800;
+    font-family:"Pretendard",sans-serif;min-height:44px}
+  .fx-rec:active{transform:scale(.97);background:var(--gold-soft)}
+  .fx-rec:disabled{opacity:.55}
 
   /* 보상 달성 토스트 (5단계 보상) */
   .rwtoast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));z-index:9000;
@@ -3247,6 +3295,7 @@
                 <span class="cg-hint" id="chipGateHint" hidden></span>
               </span>
               <span class="cg-num" id="chipGateNum">20</span>
+              <button class="cg-pause" id="chipGatePause" type="button" aria-label="20초 카운트다운 잠시 멈춤" aria-pressed="false">⏸ 잠시 멈춤</button>
               <span class="cg-bar" id="chipGateBar"></span>
             </div>
             <div class="chips" id="chips"></div>
@@ -3454,7 +3503,7 @@
   var YUNI_TELEMETRY = {
     endpoint: "https://hvbixyeihitxgndjunad.supabase.co/rest/v1/yuni_events",
     key: "sb_publishable_YDjcWC6KzT2aXZ6zCrMPrA_L7vWxnJ8",
-    version: "v16"
+    version: "v17"
   };
   var YUNI_SESSION_ID = "yuni_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
   function yuniScrubText(v){
@@ -3978,6 +4027,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     gateLeft:0,
     gateKey:"",
     gateHint:"",
+    gatePaused:false,   /* v17: 20초 카운트다운 잠시 멈춤 */
     camera:true,
     photo:null,
     timerId:null,
@@ -4013,7 +4063,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
    "rvFill","rvCount","reviewList","weekRange","rpSummary","rpGrid","chartTotal","bars","rpPoints","rpNext","rpNextName","rewardList","rpNote","callTabIcon",
    "curWeek","curTot","curFill","curList","rpCur","view-callhome","lhTeacher","lhGrid","lhUnits","btnAuto",
    "coursePill","phaseBadge","board","boardTitle","boardFormula","boardRows","boardToggle","waitRow","waitText",
-   "lessonGrid","chipGate","chipGateTxt","chipGateNum","chipGateBar","chipNote","teacherTagName","topicCard","tcEmoji","tcTitle","tcSub",
+   "lessonGrid","chipGate","chipGateTxt","chipGateNum","chipGateBar","chipGatePause","chipNote","teacherTagName","topicCard","tcEmoji","tcTitle","tcSub",
    "planSheet","planBody","planTag","planClose","planSave","planPrint","stepTabsHome","stepTabsCall","curNote",
    "chipGateHint","warmSheet","warmTag","warmTitle","warmQ","warmDots","warmResult","warmSkip","warmStart","warmClose","warmLock",
    "endSheet","endBody","endClose",
@@ -4918,6 +4968,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     /* 다시 말하는 턴은 바로 예시를 다시 볼 수 있게 20초 잠금을 새로 걸지 않는다 */
     S.gateKey=(S.scenario.id||"")+"#"+S.turn;
     showChips(tt);
+    /* v17: 되돌린 뒤에는 따라 읽기 녹음 카드의 지난 첨삭 결과도 지운다 (다음 말에 새로 그린다) */
+    try{ frResetCards(); }catch(e){}
     if(S.follow){
       if(el.waitRow) el.waitText.textContent="🎙️ 고친 문장이나 다른 정답을 소리 내어 말해 보세요.";
       var cs=el.chat ? el.chat.querySelectorAll(".bubble.correct") : [];
@@ -5214,6 +5266,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var s=SCENARIOS[id]; if(!s) return;
     hfHalt(); stopRec(); clearTimeout(S.listenTimer); clearTimeout(S.suggestTimer); clearTimeout(S.thinkTimer);
     clearGate(); S.gateKey="";
+    PF.turnKey=""; FR.turnKey="";
     stopSpeak();
     var fresh=!S.inCall;
     S.lessonDone=false;
@@ -5649,7 +5702,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   }
   function hfArm(t){
     if(!S.inCall || !S.waiting) return;
-    if(PF.on) return;                 /* 발음 녹음 중에는 음성인식을 걸지 않는다 (마이크 순차 점유) */
+    if(PF.on || FR.on) return;        /* 발음 녹음·따라 읽기 녹음 중에는 음성인식을 걸지 않는다 (마이크 순차 점유) */
     if(HF.denied || HF.unsupported){ hfFallback(t); return; }
     if(!hfSupported()){ HF.unsupported=true; hfFallback(t); return; }
     HF.lastTxt=""; HF.lastRaw=""; HF.lastAlts=0; HF.extends=0;
@@ -6467,10 +6520,20 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var n0=normEn(s);
     var ageCue=/\b(years?|year)\s+old\b|\bhow\s+old\b/.test(n0) || /\b(years|minutes|hours)\b/.test(n0);
     var wantTwelve=!!vb.twelve || ageCue;
-    /* 1) 숫자 표기 → 영어 단어 (12 → twelve). 시각 표기(12:30)는 건드리지 않는다 */
+    /* 1) 숫자 표기 → 영어 단어 (12 → twelve). 시각 표기(12:30)는 건드리지 않는다
+       v17: 그 숫자 단어가 이번 턴 문맥(단어·예시·모델 문장)이나 숫자 표현에서 기대될 때만 바꾼다.
+       ('my room is dirty'가 'my room is 13'으로 찍혔을 때 'thirteen'으로 바꿔 버리던 오보정 방지) */
+    var numCue = /\b(years?\s+old|how\s+old|how\s+many|how\s+much|o'clock|won|age|number)\b/.test(n0)
+              || !!(vb.many || vb.much || vb.old || vb.years || vb.year || vb.age || vb.number);
     s=s.replace(/(^|[\s"'(])(\d{1,3})(?=$|[\s.,!?;)"'])/g, function(m, p1, d){
       var w=numWord(parseInt(d,10));
-      return w ? p1+w : m;
+      if(!w) return m;
+      var parts=w.split(" "), want=numCue;
+      if(!want){
+        want=true;
+        for(var wi=0; wi<parts.length; wi++){ if(!vb[parts[wi]]){ want=false; break; } }
+      }
+      return want ? p1+w : m;
     });
     /* 2) 나이·숫자 문맥에서 twelve로 잘못 찍힌 발음 */
     if(wantTwelve){
@@ -6528,9 +6591,10 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     return s.replace(/\s+/g," ").trim();
   }
   /* 테스트용 — 헤드리스에서 후보 선택·보정 규칙을 직접 확인할 때만 열린다 */
-  try{ if(window.__CE_TEST) window.__ceStt={pickBestAlt:pickBestAlt, fixSttNoise:fixSttNoise, contextPhoneticFix:contextPhoneticFix, phonKey:phonKey, levDist:levDist, turnVocab:turnVocab, turnWords:turnWords, numWord:numWord, stripFillers:stripFillers, onlyFillerTokens:onlyFillerTokens, isIncompleteUtterance:isIncompleteUtterance, isNoiseOneWord:isNoiseOneWord, SHORT_OK:SHORT_OK}; }catch(e){}
+  try{ if(window.__CE_TEST) window.__ceStt={pickBestAlt:pickBestAlt, fixSttNoise:fixSttNoise, contextPhoneticFix:contextPhoneticFix, phonKey:phonKey, levDist:levDist, turnVocab:turnVocab, turnWords:turnWords, numWord:numWord, stripFillers:stripFillers, onlyFillerTokens:onlyFillerTokens, isIncompleteUtterance:isIncompleteUtterance, isNoiseOneWord:isNoiseOneWord, SHORT_OK:SHORT_OK, startSTT:startSTT}; }catch(e){}
 
   function startSTT(t){
+    if(PF.on || FR.on) return false;   /* v17: 녹음(PF·FR)이 마이크를 쥐고 있으면 음성인식을 걸지 않는다 (순차 점유) */
     if(capSpeech()) return startCapSTT(t);
     var C=null;
     try{ C = window.SpeechRecognition || window.webkitSpeechRecognition || null; }catch(e){ C=null; }
@@ -6688,11 +6752,37 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     /* 예시 문장·힌트가 보이도록 도크를 위로 올린다 (맨 아래로 내리면 안내문만 보인다) */
     try{ var ds=$("dockScroll"); if(ds) ds.scrollTop=0; }catch(e){}
   }
+  /* v17: 20초 카운트다운 '잠시 멈춤' — 남은 초를 그대로 얼려 두고 ▶ 계속에서 이어 센다 */
+  function paintGatePause(){
+    var b=el.chipGatePause; if(!b) return;
+    if(S.gatePaused){
+      b.textContent="▶ 계속";
+      b.setAttribute("aria-label","20초 카운트다운 계속하기");
+      b.setAttribute("aria-pressed","true");
+    } else {
+      b.textContent="⏸ 잠시 멈춤";
+      b.setAttribute("aria-label","20초 카운트다운 잠시 멈춤");
+      b.setAttribute("aria-pressed","false");
+    }
+    if(el.chipGate) el.chipGate.classList.toggle("paused", !!S.gatePaused);
+  }
+  function setGatePaused(on){
+    S.gatePaused=!!on;
+    paintGatePause();
+  }
+  function toggleGatePause(){
+    if(!S.gateTimer || !(S.gateLeft>0)) return false;
+    setGatePaused(!S.gatePaused);
+    paintGate();
+    return true;
+  }
+  if(el.chipGatePause) el.chipGatePause.addEventListener("click", function(){ toggleGatePause(); });
   function clearGate(){
     if(S.gateTimer){ clearInterval(S.gateTimer); S.gateTimer=null; }
     S.gateLeft=0;
     S.gateHint="";
-    if(el.chipGate){ el.chipGate.hidden=true; el.chipGate.classList.remove("hint"); }
+    setGatePaused(false);
+    if(el.chipGate){ el.chipGate.hidden=true; el.chipGate.classList.remove("hint","paused"); }
     if(el.chipGateHint) el.chipGateHint.hidden=true;
   }
   /* 칼란 메소드: 모범 답안의 첫 두 단어만 먼저 살짝 보여 준다 */
@@ -6708,9 +6798,11 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var n=Math.max(0,S.gateLeft);
     if(el.chipGateNum) el.chipGateNum.textContent=String(n);
     if(el.chipGateTxt){
-      el.chipGateTxt.textContent = (n>=GATE_SECS)
-        ? (GATE_SECS+"초 후 예시 문장이 열려요")
-        : ("예시 문장까지 "+n+"초");
+      el.chipGateTxt.textContent = S.gatePaused
+        ? ("잠시 멈췄어요 · 남은 시간 "+n+"초")
+        : ((n>=GATE_SECS)
+          ? (GATE_SECS+"초 후 예시 문장이 열려요")
+          : ("예시 문장까지 "+n+"초"));
     }
     if(el.chipGateBar) el.chipGateBar.style.width=Math.max(0,Math.min(100,(n/GATE_SECS)*100))+"%";
     if(el.chipGateHint){
@@ -6735,6 +6827,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     el.chipGate.hidden=false;
     S.gateLeft=GATE_SECS; S.gateHint=leadWords(t); paintGate();
     S.gateTimer=setInterval(function(){
+      if(S.gatePaused) return;        /* v17: 잠시 멈춤 — 남은 초를 그대로 두고 기다린다 */
       S.gateLeft--;
       if(S.gateLeft<=0){
         clearGate(); showChips(t);
@@ -6750,6 +6843,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       paintGate();
     },1000);
   }
+  try{ if(window.__CE_TEST) window.__ceGate={ begin:beginChipGate, clear:clearGate, toggle:toggleGatePause,
+    state:function(){ return {left:S.gateLeft, paused:!!S.gatePaused, timer:!!S.gateTimer,
+      btn:(el.chipGatePause&&el.chipGatePause.textContent)||"", hidden:!!(el.chipGate&&el.chipGate.hidden)}; } }; }catch(e){}
 
   /* 예시 문장은 읽기·참고용. 눌러도 다음 턴으로 넘어가지 않는다. */
   function showChips(t){
@@ -7755,7 +7851,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   var PF_MAX_MS=9000, PF_QUIET_MS=1200, PF_NOSPEECH_MS=5200, PF_DAY_CAP=40;
   var PF={on:false, finishing:false, rec:null, stream:null, ctx:null, an:null, buf:null, tick:null,
           chunks:[], started:0, spoken:0, heard:false, quietAt:0, card:null, lv:null,
-          target:"", mime:"", turnKey:"", onEnd:null, skip:false, dead:false};
+          target:"", mime:"", turnKey:"", onEnd:null, skip:false, dead:false, blobUrl:"", modelText:""};
   function pfMediaOK(){
     try{ return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }catch(e){ return false; }
   }
@@ -7817,7 +7913,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       +'<div class="pf-rec"><span class="pf-dot" aria-hidden="true"></span>'
       +'<span class="pf-tip">고친 문장을 또렷하게 말해 주세요</span>'
       +'<span class="pf-lv" aria-hidden="true"><i></i></span></div>'
-      +'<p class="pf-res" hidden></p>';
+      +'<div class="pf-res" hidden></div>';
   }
   function pfSet(state, res){
     var c=PF.card; if(!c) return;
@@ -7833,6 +7929,11 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
         +'<span class="pf-tx">'+esc(fb)+'</span>'
         +(res.transcript ? '<span class="pf-tr">들린 말: '+esc(res.transcript)+'</span>' : '');
       p.hidden=false;
+      /* v17: Gemini 첨삭에 더해 단어별 비교(정확도·빠진 단어·팁)와 다시 듣기 버튼도 붙인다 */
+      try{
+        if(PF.card && PF.blobUrl) PF.card.__frUrl=PF.blobUrl;
+        pfAttachDiff(PF.card, PF.target, res.transcript||"", {model:PF.modelText||""});
+      }catch(e){}
     } else if(state==="send"){
       p.textContent="🎧 녹음을 듣고 있어요… 잠깐만요"; p.hidden=false;
     } else if(state==="skip"){
@@ -7869,6 +7970,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     PF.on=true; PF.finishing=false; PF.skip=false; PF.chunks=[];
     PF.started=Date.now(); PF.spoken=0; PF.heard=false; PF.quietAt=0;
     PF.target=txt; PF.onEnd=onEnd||null;
+    PF.blobUrl="";
+    try{ PF.modelText=cleanLine(modelOf(t||EMPTY_TURN)); }catch(e){ PF.modelText=""; }
     PF.card=document.createElement("div");
     PF.card.className="pf";
     PF.card.setAttribute("data-state","rec");
@@ -7974,6 +8077,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       var type=(PF.rec && PF.rec.mimeType) || PF.mime || "audio/webm";
       if(PF.chunks.length) blob=new Blob(PF.chunks, {type:type});
     }catch(e){ blob=null; }
+    PF.blobUrl="";
+    if(blob && blob.size>=600){ try{ PF.blobUrl=URL.createObjectURL(blob); }catch(e){ PF.blobUrl=""; } }
     var heard=PF.heard, skip=PF.skip;
     pfRelease();
     PF.on=false;
@@ -8041,8 +8146,435 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
 
   /* 테스트용 — 녹음 상태·파싱을 헤드리스에서 직접 확인할 때만 열린다 */
   try{
-    if(window.__CE_TEST) window.__cePf={ canUse:pfCanUse, parse:pfParse,
-      state:function(){ return {on:PF.on, heard:PF.heard, chunks:PF.chunks.length, target:PF.target, skip:PF.skip}; } };
+    if(window.__CE_TEST) window.__cePf={ canUse:pfCanUse, parse:pfParse, setOn:function(v){ PF.on=!!v; },
+      state:function(){ return {on:PF.on, heard:PF.heard, chunks:PF.chunks.length, target:PF.target, skip:PF.skip, blob:!!PF.blobUrl}; } };
+  }catch(e){}
+
+  /* ==================================================================
+     v17: 따라 읽기(리프레이징) 녹음 + 단어별 첨삭 — 키 없이도 돈다 (0원)
+       · 교정 카드 뒤 '따라 말하기' 턴과 리프레이징 탭에서
+         ① 내 목소리를 녹음(수동 ⏹ 정지, 침묵 1.2초·최대 9초 자동 정지)
+         ② 마이크를 놓은 뒤에만 음성인식을 건다 (PF·FR·STT 순차 점유)
+         ③ 들린 말 ↔ 목표 문장을 단어별로 비교해 빠진/다른 단어, 정확도,
+            존댓말 첨삭을 보여 주고 🎧 내 녹음 듣기 · 🔊 원어민 다시 듣기를 붙인다
+       · Gemini 키가 있으면 기존 PF(flash-lite inlineData)가 먼저 돌고,
+         그 카드에도 같은 단어별 첨삭과 다시 듣기 버튼을 함께 붙인다
+     ================================================================== */
+  var FR={on:false, finishing:false, rec:null, stream:null, ctx:null, an:null, buf:null, tick:null,
+          chunks:[], started:0, spoken:0, heard:false, quietAt:0, card:null, lv:null,
+          target:"", mime:"", turnKey:"", mode:"follow", t:null, active:false, blobUrl:"",
+          skip:false, dead:false, say:"", model:"", onEnd:null, host:null};
+  var frAudio=null;
+
+  function frTokens(s){
+    var out=[];
+    String(s||"").replace(/[’‘]/g,"'").split(/\s+/).forEach(function(raw){
+      if(!raw) return;
+      var m=raw.match(/^([^A-Za-z0-9']*)([A-Za-z0-9']+)([^A-Za-z0-9']*)$/);
+      if(!m) return;
+      var low=m[2].toLowerCase().replace(/^'+|'+$/g,"");
+      if(low) out.push({disp:m[2], low:low});
+    });
+    return out;
+  }
+  /* 목표 문장 ↔ 들린 말 LCS 비교 — 빠진 단어(missing)·남는 단어(extra)·정확도 */
+  function frCompare(target, said){
+    var a=frTokens(target), b=frTokens(said);
+    var n=a.length, m=b.length, i, j;
+    var dp=[];
+    for(i=0;i<=n;i++){ dp.push(new Array(m+1)); for(j=0;j<=m;j++) dp[i][j]=0; }
+    for(i=n-1;i>=0;i--){
+      for(j=m-1;j>=0;j--){
+        dp[i][j]=(a[i].low===b[j].low) ? dp[i+1][j+1]+1 : Math.max(dp[i+1][j], dp[i][j+1]);
+      }
+    }
+    var okA=new Array(n), okB=new Array(m);
+    for(i=0;i<n;i++) okA[i]=false;
+    for(j=0;j<m;j++) okB[j]=false;
+    i=0; j=0;
+    while(i<n && j<m){
+      if(a[i].low===b[j].low){ okA[i]=true; okB[j]=true; i++; j++; }
+      else if(dp[i+1][j]>dp[i][j+1]) i++;
+      else j++;            /* 동점이면 들린 말 쪽을 남기는 대신 목표 문장의 앞 단어부터 맞춘다 */
+    }
+    var rows=[], missing=[], extra=[], saidParts=[], hit=0;
+    for(i=0;i<n;i++){ rows.push({w:a[i].disp, ok:okA[i]}); if(okA[i]) hit++; else missing.push(a[i]); }
+    for(j=0;j<m;j++){ if(!okB[j]) extra.push(b[j]); saidParts.push({w:b[j].disp, ok:okB[j]}); }
+    var pct = n ? Math.round(hit/n*100) : 0;
+    return {n:n, hit:hit, pct:pct, rows:rows, missing:missing, extra:extra, saidParts:saidParts,
+            ok:(n>0 && missing.length===0 && extra.length===0)};
+  }
+  /* 규칙 기반 첨삭 한마디 — 확인된 차이만 짚는다 (존댓말) */
+  function frTip(target, said, cmp){
+    if(!said) return "잘 들리지 않았어요. 조금 더 크게, 문장 전체를 이어서 말해 볼까요?";
+    if(cmp.ok) return "완벽해요! 문장 전체를 정확하게 따라 말했어요. 지금처럼 또렷하게 말해 보세요.";
+    var missLow=[];
+    cmp.missing.forEach(function(x){ missLow.push(x.low); });
+    function pick(re){ var out=[]; missLow.forEach(function(w){ if(re.test(w) && out.indexOf(w)<0) out.push(w); }); return out; }
+    var be=pick(/^(am|is|are|was|were)$/);
+    var ing=pick(/ing$/);
+    var art=pick(/^(a|an|the)$/);
+    var rest=[];
+    cmp.missing.forEach(function(x){ if(be.indexOf(x.low)<0 && ing.indexOf(x.low)<0 && art.indexOf(x.low)<0) rest.push(x); });
+    var parts=[];
+    if(be.length) parts.push("be동사 '"+be[0]+"'를 빠뜨렸어요. 주어 뒤에 am/is/are를 꼭 넣어 주세요.");
+    if(ing.length) parts.push("'-ing' 표현 '"+ing[0]+"'을 빠뜨렸어요. 지금 하는 일은 be동사 + 동사-ing로 말해요.");
+    if(art.length) parts.push("관사 '"+art[0]+"'를 빠뜨렸어요. 명사 앞의 a/an/the를 챙겨 말해 보세요.");
+    if(rest.length) parts.push("빠진 단어: '"+rest.slice(0,3).map(function(x){ return x.disp; }).join("', '")+"'.");
+    if(cmp.extra.length){
+      if(cmp.extra.length===1 && cmp.missing.length===1){
+        parts.push("'"+cmp.missing[0].disp+"' 자리가 '"+cmp.extra[0].disp+"'로 들렸어요.");
+      } else {
+        parts.push("문장에 없는 말이 들렸어요: '"+cmp.extra.slice(0,2).map(function(x){ return x.disp; }).join("', '")+"'.");
+      }
+    }
+    if(!parts.length) parts.push("거의 맞았어요. 빠진 부분만 다시 말해 보세요.");
+    parts.push("정확도 "+cmp.pct+"% · 한 번 더 천천히 따라 말해 보세요.");
+    return parts.join(" ");
+  }
+  /* 첨삭 결과 블록 (HTML) — 카드 안에 넣는다 */
+  function frResultEl(target, said, opts){
+    opts=opts||{};
+    var cmp=frCompare(target, said);
+    var tip=frTip(target, said, cmp);
+    var d=document.createElement("div");
+    d.className="fr-out";
+    d.setAttribute("data-fr-out","1");
+    var h='<div class="fr-head"><b class="pf-rt">'+(cmp.ok?"✅":"📝")+' 선생님 첨삭</b>'
+      +'<span class="fr-acc">정확도 '+cmp.pct+'% · '+cmp.hit+'/'+cmp.n+' 단어</span></div>'
+      +'<p class="fr-line" aria-label="목표 문장">';
+    cmp.rows.forEach(function(r,i2){
+      h+=(i2?" ":"")+'<span class="fr-w '+(r.ok?"ok":"miss")+'">'+esc(r.w)+'</span>';
+    });
+    h+='</p>';
+    if(said){
+      h+='<p class="fr-heard">들린 말: ';
+      cmp.saidParts.forEach(function(r,i2){
+        h+=(i2?" ":"")+(r.ok ? '<span class="fr-w ok">'+esc(r.w)+'</span>' : '<mark class="fr-w bad">'+esc(r.w)+'</mark>');
+      });
+      h+='</p>';
+    }
+    h+='<p class="fr-tip">'+esc(tip)+'</p>';
+    h+='<div class="fr-acts">';
+    if(opts.hasOwn) h+='<button class="fr-btn fr-own" type="button">🎧 내 녹음 듣기</button>';
+    h+='<button class="fx-listen fr-native" type="button" data-say="'+esc(opts.say||target)+'" data-model="'+esc(opts.model||"")+'">🔊 원어민 다시 듣기</button>';
+    h+='</div>';
+    d.innerHTML=h;
+    frBind(d);
+    return d;
+  }
+  function frBind(box){
+    if(!box) return;
+    var own=box.querySelector(".fr-own");
+    if(own) own.addEventListener("click", function(){ frPlayOwn(own); });
+    var nat=box.querySelector(".fr-native");
+    if(nat) nat.addEventListener("click", function(){ playSayLine(nat); });
+  }
+  function frPlayOwn(btn){
+    var card=btn && btn.closest ? btn.closest(".pf") : null;
+    var url=card ? card.__frUrl : "";
+    if(!url) return;
+    try{
+      if(!frAudio){ frAudio=new Audio(); frAudio.preload="auto"; }
+      if(!frAudio.paused && frAudio.__url===url){ frAudio.pause(); btn.textContent="🎧 내 녹음 듣기"; return; }
+      stopSpeak();
+      if(frAudio.__url!==url){ frAudio.src=url; frAudio.__url=url; }
+      try{ frAudio.currentTime=0; }catch(e){}
+      frAudio.onended=function(){ btn.textContent="🎧 내 녹음 듣기"; };
+      btn.textContent="⏸ 듣는 중";
+      var p=frAudio.play();
+      if(p && p.catch) p.catch(function(){ btn.textContent="🎧 내 녹음 듣기"; });
+    }catch(e){ btn.textContent="🎧 내 녹음 듣기"; }
+  }
+  /* PF 카드(제미나이 첨삭)에도 같은 단어별 비교 + 다시 듣기 버튼을 붙인다 */
+  function pfAttachDiff(card, target, transcript, opts){
+    if(!card || !target) return;
+    opts=opts||{};
+    var old=card.querySelector('[data-fr-out]');
+    if(old && old.parentNode) old.parentNode.removeChild(old);
+    var elx=frResultEl(target, transcript||"", {hasOwn:!!card.__frUrl, say:opts.say||target, model:opts.model||""});
+    var res=card.querySelector(".pf-res");
+    if(res){ res.hidden=false; res.appendChild(elx); } else card.appendChild(elx);
+    try{ chatScroll(); }catch(e){}
+  }
+  function frMediaOK(){
+    try{ return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }catch(e){ return false; }
+  }
+  function frCardHTML(target){
+    return '<div class="pf-h"><span aria-hidden="true">🎙️</span><b>따라 읽기 녹음</b>'
+      +'<span class="pf-sub">녹음해서 발음을 첨삭받아요</span>'
+      +'<button class="pf-x fr-skip" type="button">건너뛰기</button></div>'
+      +'<p class="fr-target"><b>목표 문장</b><span>'+esc(target)+'</span></p>'
+      +'<div class="pf-rec"><span class="pf-dot" aria-hidden="true"></span>'
+      +'<span class="pf-tip">목표 문장을 또렷하게 따라 말해 주세요</span>'
+      +'<span class="pf-lv" aria-hidden="true"><i></i></span></div>'
+      +'<button class="fr-stop" type="button">⏹ 다 말했어요</button>';
+  }
+  /* 따라 읽기 녹음 카드 열기 — host(말풍선·리프레이징 카드) 안에 붙는다 */
+  function frOpen(host, target, opts){
+    if(FR.on) return false;
+    if(!host) return false;
+    var txt=cleanLine(target||"");
+    if(!txt) return false;
+    opts=opts||{};
+    var card=document.createElement("div");
+    card.className="pf fr";
+    card.setAttribute("data-state","rec");
+    card.innerHTML=frCardHTML(txt);
+    host.appendChild(card);
+    FR.card=card; FR.lv=card.querySelector(".pf-lv i"); FR.target=txt;
+    FR.mode=opts.mode||"follow"; FR.t=opts.t||null; FR.turnKey=opts.turnKey||"";
+    FR.say=opts.say||txt; FR.model=opts.model||""; FR.onEnd=opts.onEnd||null;
+    FR.host=host; FR.active=true; FR.skip=false; FR.heard=false; FR.chunks=[]; FR.spoken=0; FR.quietAt=0;
+    FR.blobUrl=""; card.__frUrl="";
+    var skipBtn=card.querySelector(".fr-skip");
+    if(skipBtn) skipBtn.addEventListener("click", function(){ frStop(true); });
+    var stopBtn=card.querySelector(".fr-stop");
+    if(stopBtn) stopBtn.addEventListener("click", function(){ frStop(false); });
+    try{ chatScroll(); }catch(e){}
+    if(!frMediaOK() || FR.dead){ frNoCap(card, opts); return true; }
+    try{ hfHalt(); stopRec(); }catch(e){}
+    S.listening=false;
+    try{ removeListeningRow(); voiceSettleStop(); }catch(e){}
+    FR.on=true; FR.finishing=false; FR.started=Date.now();
+    var p=null;
+    try{
+      p=navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true, autoGainControl:true, noiseSuppression:true}});
+    }catch(e){ p=null; }
+    if(!p || !p.then){ frFail(card); return true; }
+    p.then(function(st){ frBegin(st); }).catch(function(){ frFail(card); });
+    return true;
+  }
+  function frBegin(st){
+    if(!FR.on || !FR.card){
+      try{ st.getTracks().forEach(function(tr){ try{ tr.stop(); }catch(e){} }); }catch(e){}
+      return;
+    }
+    FR.stream=st;
+    var mime="";
+    try{
+      var list=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"];
+      for(var i=0;i<list.length && !mime;i++){
+        if(window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(list[i])) mime=list[i];
+      }
+    }catch(e){ mime=""; }
+    FR.mime=mime||"audio/webm";
+    var mr=null;
+    try{ mr = mime ? new MediaRecorder(st,{mimeType:mime}) : new MediaRecorder(st); }catch(e){ mr=null; }
+    if(!mr){ frFail(FR.card); return; }
+    FR.rec=mr;
+    mr.ondataavailable=function(e){ try{ if(e.data && e.data.size) FR.chunks.push(e.data); }catch(_){} };
+    mr.onstop=function(){ frFinalize(); };
+    try{ mr.start(200); }catch(e){ frFail(FR.card); return; }
+    try{
+      var AC=window.AudioContext||window.webkitAudioContext;
+      if(AC){
+        FR.ctx=new AC();
+        var src=FR.ctx.createMediaStreamSource(st);
+        var an=FR.ctx.createAnalyser();
+        an.fftSize=1024; an.smoothingTimeConstant=.5;
+        src.connect(an);
+        FR.an=an; FR.buf=new Float32Array(an.fftSize);
+      }
+    }catch(e){ FR.an=null; }
+    FR.tick=setInterval(frMeter, 90);
+  }
+  /* 말이 들렸는지·끝났는지는 브라우저 안에서만 센다 (서버로 보내지 않음) */
+  function frMeter(){
+    if(!FR.on) return;
+    if(!FR.an || !FR.buf){
+      if(Date.now()-FR.started>PF_NOSPEECH_MS){ FR.heard=true; frStop(false); }
+      return;
+    }
+    var b=FR.buf, sum=0, peak=0, v=0, i=0, n=b.length;
+    try{ FR.an.getFloatTimeDomainData(b); }catch(e){ return; }
+    for(i=0;i<n;i++){ v=b[i]; sum+=v*v; if(v<0) v=-v; if(v>peak) peak=v; }
+    var rms=Math.sqrt(sum/Math.max(1,n)), now=Date.now();
+    if(FR.lv) FR.lv.style.width=Math.min(100, Math.round(rms*900))+"%";
+    if(rms>0.02 || peak>0.12){
+      FR.quietAt=0; FR.spoken+=90;
+      if(FR.spoken>=240) FR.heard=true;
+    } else if(FR.heard){
+      if(!FR.quietAt) FR.quietAt=now;
+      else if(now-FR.quietAt>PF_QUIET_MS){ frStop(false); return; }
+    }
+    if(!FR.heard && now-FR.started>PF_NOSPEECH_MS){ frStop(false); return; }
+    if(FR.heard && now-FR.started>PF_MAX_MS){ frStop(false); return; }
+  }
+  function frRelease(){
+    if(FR.tick){ clearInterval(FR.tick); FR.tick=null; }
+    if(FR.rec){ try{ FR.rec.ondataavailable=null; FR.rec.onstop=null; }catch(e){} FR.rec=null; }
+    try{ if(FR.stream){ FR.stream.getTracks().forEach(function(tr){ try{ tr.stop(); }catch(e){} }); } }catch(e){}
+    FR.stream=null;
+    try{ if(FR.ctx && FR.ctx.close) FR.ctx.close(); }catch(e){}
+    FR.ctx=null; FR.an=null; FR.buf=null;
+  }
+  function frStop(skip){
+    if(!FR.on) return;
+    FR.skip=!!skip;
+    FR.on=false;
+    if(FR.tick){ clearInterval(FR.tick); FR.tick=null; }
+    var mr=FR.rec;
+    if(mr && mr.state!=="inactive"){
+      try{ mr.stop(); return; }catch(e){}
+    }
+    frFinalize();
+  }
+  function frAbort(){
+    if(FR.on){ FR.skip=true; frStop(true); }
+    try{ frRelease(); }catch(e){}
+    FR.on=false;
+  }
+  function frFail(card){
+    frRelease();
+    FR.on=false;
+    FR.dead=true;      /* 이 화면에서는 MediaRecorder를 못 쓴다 — 다음부터는 음성인식만 */
+    frNoCap(card||FR.card);
+  }
+  function frSetState(card, state, msg){
+    if(!card) return;
+    card.setAttribute("data-state", state||"rec");
+    var tip=card.querySelector(".pf-tip");
+    if(tip && msg) tip.textContent=msg;
+  }
+  /* 녹음을 못 쓰는 환경 — 목표 문장을 보여 주고 음성인식(들린 말)으로만 첨삭한다 */
+  function frNoCap(card){
+    if(!card) return;
+    frSetState(card, "stt", "🎙️ 목표 문장을 소리 내어 따라 말해 보세요");
+    FR.active=true;
+    if(FR.mode==="review"){
+      frListenOnce(FR.target, function(txt, why){
+        frShowResult(card, FR.target, txt, {say:FR.say||FR.target, model:FR.model||""}, why);
+      });
+    } else if(FR.onEnd){
+      var cb=FR.onEnd; FR.onEnd=null;
+      setTimeout(function(){ try{ cb(); }catch(e){} }, 300);
+    }
+  }
+  function frFinalize(){
+    if(FR.finishing) return;
+    FR.finishing=true;
+    if(FR.tick){ clearInterval(FR.tick); FR.tick=null; }
+    var blob=null;
+    try{
+      var type=(FR.rec && FR.rec.mimeType) || FR.mime || "audio/webm";
+      if(FR.chunks.length) blob=new Blob(FR.chunks, {type:type});
+    }catch(e){ blob=null; }
+    var skip=FR.skip;
+    frRelease();
+    FR.on=false;
+    var card=FR.card; if(!card) return;
+    if(blob && blob.size>=600 && !skip){
+      try{ FR.blobUrl=URL.createObjectURL(blob); card.__frUrl=FR.blobUrl; }catch(e){ FR.blobUrl=""; }
+    }
+    if(card.__frUrl){
+      /* 녹음이 방금 끝 — 바로 내 녹음 들어 보기 버튼을 붙인다 */
+      frSetState(card, "stt", skip ? "🎙️ 녹음을 건너뛰었어요. 말로 답하면 첨삭해 드려요." : "🎧 잘 녹음됐어요. 이제 말한 내용을 확인해 첨삭할게요…");
+      var res=card.querySelector(".pf-res");
+      var holder=res;
+      if(!holder){ holder=document.createElement("div"); holder.className="pf-res"; card.appendChild(holder); }
+      holder.innerHTML='<div class="fr-acts fr-early"><button class="fr-btn fr-own" type="button">🎧 내 녹음 듣기</button></div>';
+      frBind(holder.firstChild);
+    } else {
+      frSetState(card, "stt", "🎧 말한 내용을 확인하고 첨삭할게요…");
+    }
+    if(FR.mode==="review"){
+      frListenOnce(FR.target, function(txt, why){
+        frShowResult(card, FR.target, txt, {say:FR.say||FR.target, model:FR.model||""}, why);
+      });
+      return;
+    }
+    var cb=FR.onEnd; FR.onEnd=null;
+    if(cb){ setTimeout(function(){ try{ cb(); }catch(e){} }, 400); }
+  }
+  /* 리프레이징 탭에서 한 번만 듣는 음성인식 — 들린 말을 돌려준다 */
+  function frListenOnce(target, cb){
+    var C=null;
+    try{ C=window.SpeechRecognition || window.webkitSpeechRecognition || null; }catch(e){ C=null; }
+    if(!C){ cb("", "unsupported"); return; }
+    var r=null, done=false, fin=null;
+    var finish=function(txt, why){
+      if(done) return; done=true;
+      if(fin){ clearTimeout(fin); fin=null; }
+      try{ if(r){ r.onresult=null; r.onend=null; r.onerror=null; try{ if(r.abort) r.abort(); }catch(e){} } }catch(e){}
+      cb(String(txt||"").trim(), why||"");
+    };
+    try{
+      r=new C();
+      r.lang="en-US"; r.interimResults=false; r.continuous=false; r.maxAlternatives=3;
+      r.onresult=function(ev){
+        var best="";
+        try{ var res=ev.results[0]; if(res) best=String((res[0] && res[0].transcript) || ""); }catch(e){}
+        finish(best, "ok");
+      };
+      r.onerror=function(ev){
+        var c=ev && ev.error;
+        finish("", (c==="not-allowed"||c==="service-not-allowed"||c==="audio-capture") ? "unsupported" : (c||"error"));
+      };
+      r.onend=function(){ finish("", "end"); };
+      r.start();
+      fin=setTimeout(function(){ finish("", "timeout"); }, 7000);
+    }catch(e){ finish("", "fail"); }
+  }
+  function frShowResult(card, target, said, opts, why){
+    if(!card) return;
+    opts=opts||{};
+    var old=card.querySelector('[data-fr-out]');
+    if(old && old.parentNode) old.parentNode.removeChild(old);
+    var res=card.querySelector(".pf-res");
+    if(res){ res.hidden=false; res.innerHTML=""; }
+    var box;
+    if(why==="unsupported" || why==="fail"){
+      box=document.createElement("div");
+      box.className="fr-out"; box.setAttribute("data-fr-out","1");
+      box.innerHTML='<p class="fr-tip">이 브라우저에서는 말한 내용을 글로 바꿀 수 없어요. 녹음한 목소리와 원어민 발음을 번갈아 들어 보세요.</p>'
+        +'<div class="fr-acts">'
+        +(card.__frUrl ? '<button class="fr-btn fr-own" type="button">🎧 내 녹음 듣기</button>' : '')
+        +'<button class="fx-listen fr-native" type="button" data-say="'+esc(opts.say||target)+'" data-model="'+esc(opts.model||"")+'">🔊 원어민 다시 듣기</button>'
+        +'</div>';
+      frBind(box);
+    } else {
+      box=frResultEl(target, said, {hasOwn:!!card.__frUrl, say:opts.say||target, model:opts.model||""});
+    }
+    (res||card).appendChild(box);
+    frSetState(card, "done", "");
+    try{ chatScroll(); }catch(e){}
+  }
+  /* 따라 말하기 응답이 음성인식으로 들어왔을 때 — 열려 있는 녹음 카드에 단어별 첨삭을 그린다 */
+  function frCoachIfFollow(said){
+    var key=(S.scenario?S.scenario.id:"")+"#"+S.turn;
+    var tt=(S.scenario && S.scenario.turns && S.scenario.turns[S.turn]) || EMPTY_TURN;
+    var fl=S.follow;
+    if(!fl || fl.turn!==S.turn) return;
+    var target=fl.fixed || modelOf(tt);
+    if(fl.alt && similarEnough(said, fl.alt) && !similarEnough(said, fl.fixed)) target=fl.alt;
+    if(FR.active && FR.card && FR.card.parentNode && FR.turnKey===key){
+      frShowResult(FR.card, target, said, {say:FR.say||target, model:FR.model||""}, "");
+    }
+    if(PF.card && PF.card.parentNode && PF.turnKey===key){
+      try{ pfAttachDiff(PF.card, target, said, {model:PF.modelText||""}); }catch(e){}
+    }
+  }
+  /* 되돌리기(다시 말하기) — 따라 읽기 카드에 남은 지난 첨삭 결과를 지운다 */
+  function frResetCards(){
+    var cards=[];
+    if(FR.card && FR.card.parentNode) cards.push(FR.card);
+    if(PF.card && PF.card.parentNode) cards.push(PF.card);
+    cards.forEach(function(c){
+      var o=c.querySelector('[data-fr-out]');
+      if(o && o.parentNode) o.parentNode.removeChild(o);
+      if(c.classList && c.classList.contains("fr")){
+        var res=c.querySelector(".pf-res"); if(res){ res.hidden=false; res.innerHTML=""; }
+        frSetState(c, "stt", "🎧 다시 말한 내용을 확인해 첨삭할게요…");
+      }
+    });
+  }
+  /* 테스트용 — 헤드리스에서 단어 비교·녹음 상태를 직접 확인할 때만 열린다 */
+  try{
+    if(window.__CE_TEST) window.__ceFr={ compare:frCompare, tip:frTip, tokens:frTokens, open:frOpen, playOwn:frPlayOwn, resetCards:frResetCards,
+      state:function(){ return {on:FR.on, active:FR.active, heard:FR.heard, target:FR.target, turnKey:FR.turnKey,
+        blob:!!FR.blobUrl, card:!!FR.card, mode:FR.mode, dead:!!FR.dead}; },
+      abort:frAbort };
   }catch(e){}
 
   /* 교정 카드 뒤 '따라 말하기' 대기 — 발음 녹음이 가능하면 먼저 듣고, 끝나면 음성인식을 건다.
@@ -8064,6 +8596,13 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
         arm();
       });
       if(started) return;
+    }
+    /* v17: Gemini 키가 없어도(내장 시나리오 모드) 따라 말하기 턴은
+       녹음 → 내 녹음·원어민 다시 듣기 → 단어별 첨삭 카드를 띄운다 (녹음이 끝난 뒤에야 음성인식을 건다) */
+    if(FR.turnKey!==key && hostEl && !FR.on){
+      var fr=frOpen(hostEl, target, {mode:"follow", t:tt, turnKey:key, say:target,
+        model:cleanLine(modelOf(tt)), onEnd:function(){ arm(); }});
+      if(fr) return;
     }
     arm();
   }
@@ -8106,6 +8645,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.listening=false;
     var said=String(text||"").trim();
     if(!said) return;
+    if(S.gatePaused) setGatePaused(false);      /* v17: 대답을 시작하면 잠시 멈춤도 풀린다 */
+    try{ frCoachIfFollow(said); }catch(e){}     /* v17: 따라 읽기 녹음 카드에 단어별 첨삭을 그린다 */
     captureUndo(t);
     /* 따라 말하기(재도전) — 고친 문장이나 다른 정답을 말했으면 칭찬하고 다음 턴으로.
        어긋난 발화는 일반 정답 평가로 흘려보내지 않는다 (밑빠진 문장 과잉 칭찬 방지) */
@@ -8824,7 +9365,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     stopSpeak(); stopTimer();
     hfHalt(); camStop();
     try{ pfAbort(); }catch(e){}
+    try{ frAbort(); }catch(e){}
     PF.turnKey="";                 /* 다음 수업에서 첫 교정 턴에도 발음 녹음을 쓴다 */
+    FR.turnKey="";
     try{ vadStop(); }catch(e){}
     try{ wvDestroyAll(); }catch(e){}
     if(S.rot) setRot(false);
@@ -8982,6 +9525,22 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     return out;
   }
 
+  /* v17: 리프레이징 카드 — 원어민 문장을 듣고 따라 읽은 목소리를 녹음해 첨삭받는다 */
+  function rexRecStart(btn){
+    if(!btn) return;
+    var art=btn.closest ? btn.closest(".rex") : null;
+    if(!art || art.querySelector(".pf")) return;
+    var say=btn.getAttribute("data-rec-say")||"";
+    var model=btn.getAttribute("data-rec-model")||"";
+    if(!say) return;
+    if(pfCanUse()){
+      var started=pfTry(null, art, say, function(){ btn.disabled=false; });
+      if(started){ btn.disabled=true; return; }
+    }
+    if(FR.on) return;
+    frOpen(art, say, {mode:"review", say:say, model:model});
+  }
+
   function renderReview(){
     var says=collectSays();
     var todayStr=today();
@@ -9002,6 +9561,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
           +'<p class="native"><span class="line-label">원어민은 이렇게 말해요</span>'+wordDiff(s.mine,s.better)+'</p>'
           +'<p class="tip">💡 '+esc(s.tip)+'</p>'
           +'<button class="fx-listen" data-say="'+esc(s.better)+'" data-model="'+esc(s.better)+'">🔊 원어민 발음 듣기</button>'
+          +'<button class="fx-rec" type="button" data-rec-say="'+esc(s.better)+'" data-rec-model="'+esc(s.better)+'">🎙️ 따라 읽고 첨삭 받기</button>'
           +'<button class="check" data-expr="'+P.EXPR+'sample.'+i+'" aria-pressed="false"><span class="box">✓</span>따라 말하기 완료</button>'
           +'</article>';
       });
@@ -9019,6 +9579,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
           +'<p class="native"><span class="line-label">원어민은 이렇게 말해요</span>'+nativeHtml+'</p>'
           +'<p class="tip">💡 <b>예비 중1 문법 팁</b> · '+esc(t.tip)+'</p>'
           +'<button class="fx-listen pass-listen" data-say="'+esc(t.better)+'" data-model="'+esc(t.better)+'">🔊 원어민 발음 듣기</button>'
+          +'<button class="fx-rec" type="button" data-rec-say="'+esc(t.better)+'" data-rec-model="'+esc(t.better)+'">🎙️ 따라 읽고 첨삭 받기</button>'
           +'<button class="check" data-expr="'+esc(keyExpr)+'" aria-pressed="'+(isDone?"true":"false")+'"><span class="box">✓</span>따라 말하기 완료</button>'
           +'</article>';
       });
@@ -9047,6 +9608,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
           +'<p class="native"><span class="line-label">고친 문장</span>'+nativeHtml+'</p>'
           +(f.why?'<p class="tip">💡 '+esc(f.why)+'</p>':'')
           +'<button class="fx-listen" data-say="'+esc(listenSay)+'" data-model="'+esc(modelTxt)+'">'+listenLabel+'</button>'
+          +'<button class="fx-rec" type="button" data-rec-say="'+esc(f.fixed)+'" data-rec-model="'+esc(modelTxt)+'">🎙️ 따라 읽고 첨삭 받기</button>'
           +'<button class="check" data-expr="'+esc(ck)+'" aria-pressed="'+(isDone?"true":"false")+'"><span class="box">✓</span>따라 말하기 완료</button>'
           +'</article>';
       });
@@ -9072,6 +9634,10 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       fls[m].addEventListener("click", function(){
         playSayLine(this);
       });
+    }
+    var rcs=el.reviewList.querySelectorAll(".fx-rec");
+    for(var q2=0;q2<rcs.length;q2++){
+      rcs[q2].addEventListener("click", function(){ rexRecStart(this); });
     }
     updateRvBar();
     function updateRvBar(){

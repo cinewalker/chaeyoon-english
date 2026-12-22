@@ -1,5 +1,5 @@
 /* Yuni 화상영어 — 홈 화면에 추가했을 때 앱처럼 열리고, 한 번 연 뒤에는 오프라인에서도 뜨도록 */
-const CACHE = "chaeyoon-english-v16";  /* v16: 한글 발화·무관한 1단어 잡음 무시 + STT 오인식 보정(on→an, song→some, uni/Union→Yuni, terrible hair→Tower of Hell, rollers game→Roblox game, cinema mortal→Cinnamoroll) */
+const CACHE = "chaeyoon-english-v17";  /* v17: 20초 카운트다운 잠시 멈춤 + 따라 읽기 녹음·단어별 첨삭(키 없이 모든 모드) + STT 숫자 오보정 방지 */
 const SHELL = [
   "./",
   "./index.html",
