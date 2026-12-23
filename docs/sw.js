@@ -1,5 +1,5 @@
 /* Yuni 화상영어 — 홈 화면에 추가했을 때 앱처럼 열리고, 한 번 연 뒤에는 오프라인에서도 뜨도록 */
-const CACHE = "chaeyoon-english-v18";  /* v18: Groq Whisper(whisper-large-v3-turbo) 받아쓰기 — 따라 읽기·수업 답변, 실패 시 Web Speech 자동 폴백 */
+const CACHE = "chaeyoon-english-v19";  /* v19: 20초 잠시 멈춤 → 음성인식·Groq 녹음·마이크 완전 중단, ▶ 계속 → 카운트다운·듣기 재개 */
 const SHELL = [
   "./",
   "./index.html",
