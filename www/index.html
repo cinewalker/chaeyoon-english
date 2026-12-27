@@ -3539,7 +3539,7 @@
   var YUNI_TELEMETRY = {
     endpoint: "https://hvbixyeihitxgndjunad.supabase.co/rest/v1/yuni_events",
     key: "sb_publishable_YDjcWC6KzT2aXZ6zCrMPrA_L7vWxnJ8",
-    version: "v19"
+    version: "v20"
   };
   var YUNI_SESSION_ID = "yuni_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
   function yuniScrubText(v){
@@ -4087,6 +4087,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     words:[],   /* 수업 중 실제로 나온 단어/표현 */
     aiMode:false,  /* 이번 수업을 실시간 AI로 진행하는 중인가 */
     aiCap:0,       /* AI 모드에서 이번 수업의 최대 턴 수 */
+    totalTurns:0,  /* v20: 이 수업 전체 턴 수 — 시작 때 한 번 정하고 lesson_start·lesson_exit·lesson_complete 가 같은 값을 쓴다 */
     aiHist:[],     /* Gemini에 보낼 대화 기억 [{role,text}] */
     aiTurn:null,   /* 지금 턴의 AI 대사 {en,ko} */
     aiLastLine:"", /* 방금 들려준 선생님 말 (히스토리 시작점) */
@@ -5326,6 +5327,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
        정규 18강은 교안·진도·MP3 스프라이트 흐름을 지키기 위해 항상 대본 모드로 둔다. */
     S.aiMode = aiCanStart() && aiScenario(s.id);
     S.aiCap=aiCapFor(s);
+    S.totalTurns=callLen();   /* v20: 이 수업의 전체 턴 수를 시작 때 한 번 정한다 — 중간에 AI→대본 폴백이 와도 로그 totalTurns 는 이 값 그대로 */
     S.aiHist=[]; S.aiTurn=null; S.aiLastLine=""; S.aiFails=0;
     /* v11 진단 로그 — 수업 시작 */
     try{
@@ -5333,7 +5335,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
         lessonId: s.id,
         title: String(s.title || ""),
         kind: CURR_MAP[s.id] ? "curriculum" : (s.id === "photo" ? "photo" : "quest"),
-        totalTurns: callLen()
+        totalTurns: S.totalTurns
       });
     }catch(e){}
     updateAiBadge();
@@ -5386,8 +5388,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     renderDots();
     S.waiting=true; S.listening=false; S.aiTurn=null;
     addThinkingRow();
+    var alive=function(){ return S.inCall && S.scenario===s; };   /* v20: 재시도 전에도 아직 이 사진 수업인지 확인 */
     aiFetchJSON("(The lesson starts now. Look carefully at the photo I uploaded and open our talk with one excited question about something you can really see in it.)", function(err, j){
-      if(!S.inCall || S.scenario!==s) return;
+      if(!alive()) return;
       var ai = err ? null : aiParseJSON(aiPickText(j));
       removeThinkingRow();
       if(!ai){
@@ -5405,7 +5408,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       var after=function(){ if(S.inCall && S.waiting) enterWaiting(t); };
       if(S.voice) speakTtsThen(ai.en, function(){ setTimeout(after, 240); });
       else setTimeout(after, 900);
-    });
+    }, alive);
   }
 
   function startTimer(){
@@ -6652,7 +6655,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     return s.replace(/\s+/g," ").trim();
   }
   /* 테스트용 — 헤드리스에서 후보 선택·보정 규칙을 직접 확인할 때만 열린다 */
-  try{ if(window.__CE_TEST) window.__ceStt={pickBestAlt:pickBestAlt, fixSttNoise:fixSttNoise, contextPhoneticFix:contextPhoneticFix, phonKey:phonKey, levDist:levDist, turnVocab:turnVocab, turnWords:turnWords, numWord:numWord, stripFillers:stripFillers, onlyFillerTokens:onlyFillerTokens, isIncompleteUtterance:isIncompleteUtterance, isNoiseOneWord:isNoiseOneWord, SHORT_OK:SHORT_OK, startSTT:startSTT}; }catch(e){}
+  try{ if(window.__CE_TEST) window.__ceStt={pickBestAlt:pickBestAlt, fixSttNoise:fixSttNoise, contextPhoneticFix:contextPhoneticFix, phonKey:phonKey, levDist:levDist, turnVocab:turnVocab, turnWords:turnWords, numWord:numWord, stripFillers:stripFillers, onlyFillerTokens:onlyFillerTokens, isIncompleteUtterance:isIncompleteUtterance, isNoiseOneWord:isNoiseOneWord, isTinyFragment:isTinyFragment, stripLeadFillers:stripLeadFillers, SHORT_OK:SHORT_OK, startSTT:startSTT}; }catch(e){}
 
   function startSTT(t){
     if(S.gatePaused) return false;   /* v19: 일시정지 중에는 음성인식을 시작하지 않는다 */
@@ -7518,7 +7521,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
      ================================================================== */
   var AI_API = {
     base:"https://generativelanguage.googleapis.com/v1beta/models/",
-    timeout:13000
+    timeout:13000,
+    retryMs:900   /* v20: HTTP 503·429 일시 실패 시 한 번만 다시 시도하기 전에 기다리는 시간(0.8~1초) */
   };
   var AI_SCHEMA = {
     type:"OBJECT",
@@ -7640,33 +7644,61 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       generationConfig:{ temperature:0.85, maxOutputTokens:500, responseMimeType:"application/json", responseSchema:AI_SCHEMA }
     };
   }
-  /* Gemini REST 호출 — cb(errCode|null, json) */
-  function aiFetchJSON(userText, cb){
+  /* Gemini REST 호출 — cb(errCode|null, json)
+     v20: HTTP 503(일시 과부하)·429(요청 한도)는 0.9초 뒤 한 번만 자동 재시도한다.
+       · 재시도도 실패하면 err=http503_retry_fail / err=http429_retry_fail 로 남기고 폴백
+       · 400·401·네트워크·타임아웃은 기존처럼 바로 실패 처리(재시도 없음)
+       · guard() 가 거짓이면(수업·턴이 이미 바뀜) 재시도하지 않고 조용히 끝낸다 */
+  function aiFetchJSON(userText, cb, guard){
     var url=AI_API.base+encodeURIComponent(aiModelName())+":generateContent";
-    var done=false, ctrl=null, timer=null;
+    var done=false, timer=null, attempt=0;
     function finish(err, j){
       if(done) return; done=true;
       if(timer){ clearTimeout(timer); timer=null; }
       if(err) logYuniClientError("gemini", "err=" + err);
       cb(err, j);
     }
-    try{
-      if(typeof AbortController!=="undefined") ctrl=new AbortController();
-      if(ctrl) timer=setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, AI_API.timeout);
-      var opt={
-        method:"POST",
-        headers:{"Content-Type":"application/json", "x-goog-api-key":aiKey()},
-        body:JSON.stringify(aiRequestBody(userText))
-      };
-      if(ctrl) opt.signal=ctrl.signal;
-      fetch(url, opt).then(function(r){
-        return r.text().then(function(txt){
-          if(!r.ok) return finish("http"+r.status);
-          var j=null; try{ j=JSON.parse(txt); }catch(e){ return finish("parse"); }
-          finish(null, j);
-        });
-      }).catch(function(){ finish("net"); });
-    }catch(e){ finish("net"); }
+    function stale(){ try{ return !!(guard && !guard()); }catch(e){ return false; } }
+    function retryable(err){ return err==="http503" || err==="http429"; }
+    function fail(err){
+      if(attempt===1 && retryable(err) && !stale()){
+        attempt=2;
+        if(timer){ clearTimeout(timer); timer=null; }
+        timer=setTimeout(function(){
+          timer=null;
+          if(done) return;
+          if(stale()){ done=true; return; }
+          send();
+        }, AI_API.retryMs);
+        return;
+      }
+      if(attempt>=2 && retryable(err)) err=err+"_retry_fail";
+      finish(err);
+    }
+    function send(){
+      if(done) return;
+      var ctrl=null;
+      try{
+        if(typeof AbortController!=="undefined") ctrl=new AbortController();
+        if(ctrl) timer=setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, AI_API.timeout);
+        var opt={
+          method:"POST",
+          headers:{"Content-Type":"application/json", "x-goog-api-key":aiKey()},
+          body:JSON.stringify(aiRequestBody(userText))
+        };
+        if(ctrl) opt.signal=ctrl.signal;
+        fetch(url, opt).then(function(r){
+          return r.text().then(function(txt){
+            if(done) return;
+            if(!r.ok) return fail("http"+r.status);
+            var j=null; try{ j=JSON.parse(txt); }catch(e){ return finish("parse"); }
+            finish(null, j);
+          });
+        }).catch(function(){ if(done) return; finish("net"); });
+      }catch(e){ finish("net"); }
+    }
+    attempt=1;
+    send();
   }
   function aiPickText(j){
     try{
@@ -7897,9 +7929,12 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.aiMode=false;
     S.aiTurn=null;
     updateAiBadge();
-    var note = (err && String(err).indexOf("http")===0 && String(err)!=="http")
-      ? "🤖 AI 키나 모델을 확인해 주세요. 내장 시나리오로 이어서 수업할게요."
-      : "📴 인터넷이 막혀 있어서 내장 시나리오로 이어서 수업할게요.";
+    var ecode = String(err || "");
+    var note = /^http(429|500|502|503|504)/.test(ecode)
+      ? "🤖 AI가 잠시 바빠요. 내장 시나리오로 이어서 수업할게요."
+      : ((ecode.indexOf("http")===0 && ecode!=="http")
+        ? "🤖 AI 키나 모델을 확인해 주세요. 내장 시나리오로 이어서 수업할게요."
+        : "📴 인터넷이 막혀 있어서 내장 시나리오로 이어서 수업할게요.");
     if(aiSessionDead()) note="📴 AI 연결이 막혀 있어서 내장 시나리오로 이어서 수업할게요.";
     addMiaHTML("<span class='ai-note'>"+note+"</span>");
     acceptAnswer(t, said, {ok:true}, {noMine:true});
@@ -7937,8 +7972,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     if(!S.aiHist.length && S.aiLastLine) S.aiHist.push({role:"model", text:S.aiLastLine});
     addThinkingRow();
     var turnAt=S.turn, scen=S.scenario, aseq=S.answerSeq;
+    var alive=function(){ return S.inCall && S.scenario===scen && S.turn===turnAt && S.answerSeq===aseq; };
     aiFetchJSON(said, function(err, j){
-      if(!S.inCall || S.scenario!==scen || S.turn!==turnAt || S.answerSeq!==aseq) return;
+      if(!alive()) return;
       var ai = err ? null : aiParseJSON(aiPickText(j));
       if(!ai){
         if(err==="net" || err==="net0") { aiMarkDead(); }
@@ -7946,7 +7982,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
         return;
       }
       applyAiReply(ai, said, t);
-    });
+    }, alive);
   }
 
   /* ==================================================================
@@ -8769,6 +8805,48 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   var GROQ_API = { url:"https://api.groq.com/openai/v1/audio/transcriptions", model:"whisper-large-v3-turbo",
                    timeout:12000, dayCap:100, warnAt:90 };
   var GROQ_HINT_CORE = "Yuni, Roblox, Tower of Hell, Cinnamoroll, Mia";
+  /* v20: 강·퀘스트별 기대 어휘 — Groq Whisper prompt 에 함께 넣어 오인식을 줄인다
+     (정규 18강 + 퀘스트 18종 + 사진 수다 = 37개, 모두 영어 단어·짧은 표현만) */
+  var GROQ_LESSON_HINT = {
+    e1:"am, is, are, name, age, twelve, tired, hungry, teacher, ready, happy, fine",
+    e2:"usually, every day, like, study, want, do, does, don't, doesn't",
+    e3:"apple, water, many, much, some, any, a, an, how many, how much, books, juice",
+    e4:"right now, outside, get dark, instead, lie down, happen, am, is, are, raining, watching, playing",
+    e5:"who, what, where, when, why, how, how many, how much, because",
+    e6:"can, can't, have to, don't have to, cook, sing, dance, swim, math, science, study, clean my room, walk the dog, wash the dishes",
+    m1:"be good at, shy, usually, favorite, don't like, both, am, is, are, do, does",
+    m2:"yesterday, last weekend, ate, went, saw, didn't, was, were, played, visited",
+    m3:"winter break, plan, promise, tonight, maybe, together, will, going to",
+    m4:"without, for fun, at the gate, on Sundays, with my dad, by bus, in, on, at, with, from",
+    m5:"more than, the best, easier, exciting, the funniest, than, better, worse, more",
+    m6:"must, should, rule, advice, mustn't, healthy, have to, shouldn't",
+    m7:"mine, me, yours, him, her, by myself, ours, my, your, his, hers, their",
+    m8:"amazing, delicious, quiet, careful, don't worry, let's, what a, how",
+    m9:"want to, hope to, learn to, to be honest, easy to, plan to, to",
+    m10:"enjoy, hobby, go swimming, be good at, interesting, fun, swimming, drawing",
+    m11:"because, when, so, reason, feel, stay, and, but",
+    m12:"introduce, goal, experience, improve, confident, proud, middle school, future",
+    roblox:"Roblox, Tower of Hell, game, like, favorite, hard, easy, stage, tip, jump, practice, add",
+    musical:"musical, Golden World, see, saw, best part, song, costume, fun, again, friends",
+    winter:"winter break, sleep, musical, study, every day, book, lazy, timer, goal, friends",
+    mara:"snack, tteokbokki, mala tang, spicy, level, mild, noodle, mushroom, cheese, ice cream, because",
+    daiso:"shopping, Daiso, Olive Young, better, stationery, buy, bought, last time, look at, first, lip balm, ten thousand won, spend, save",
+    free:"free talk, topic, after school, homework, practice, favorite, these days, song, because, exciting, story, ask",
+    cvstore:"convenience store, snack, these days, favorite, try, new, store, because, sweet, crispy, buy, next time, share",
+    kpop:"K-pop, singer, favorite, these days, listen to, every day, song, because, dance, funny, concert, someday, ticket",
+    youtube:"YouTube, watch, channel, video, YouTuber, funny, voice, yesterday, about, make, subscribe, idea",
+    middleschool:"middle school, excited, nervous, join, club, uniform, worried, exam, early, get ready, bag, first day",
+    webtoon:"webtoon, character, favorite, episode, story, hero, secret, brave, anime, same, together, read",
+    birthday:"birthday, coming, present, buy, party, sing, game, want, wish, phone case",
+    room:"room, cozy, small, change, desk, light, buy, poster, cushion, dream, shelf, plant",
+    pets:"animal, pet, cute, dog, name, think, cutest, rabbit, white, fluffy",
+    delivery:"order, delivery, food, favorite, spicy, because, cheese, sauce, weekend, night",
+    cafe:"cafe, weekend, drink, milk tea, hot, talk about, school, funny, visit, garden",
+    playlist:"music, listen to, song, when, before bed, happy, make, feel, playlist, start",
+    dream:"future, want to be, dream, because, drawing, idea, practice, study, every day, goal, finish",
+    photo:"photo, family, school, take, last week, summer, remember, happy, friend, again, dad"
+  };
+  var GROQ_PROMPT_MAX = 320;   /* Whisper prompt 권장(224토큰) 안쪽 — 320자 ≈ 75토큰 */
   var GROQ_SESS = { coolUntil:0, skipUntil:0 };   /* 429 쿨다운(60초) · 실패 직후 이번 턴 Web Speech 강제(20초) */
   var GQ = { on:false, finishing:false, sending:false, rec:null, stream:null, ctx:null, an:null, buf:null, tick:null,
              chunks:[], started:0, spoken:0, heard:false, quietAt:0, pausedAt:0, manual:false,
@@ -8831,7 +8909,15 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   function gqMediaOK(){
     try{ return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }catch(e){ return false; }
   }
-  /* 프롬프트 힌트 — 고정 핵심 단어 + 이번 턴 기대 어휘(turnVocab/turnWords) + 목표 문장 (260자 이내) */
+  /* 지금 수업(강·퀘스트)의 기대 어휘 힌트 */
+  function groqLessonHint(){
+    try{
+      var s=S && S.scenario; if(!s) return "";
+      return GROQ_LESSON_HINT[s.id] || "";
+    }catch(e){ return ""; }
+  }
+  /* 프롬프트 힌트 — 고정 핵심 단어 + 강·퀘스트 기대 어휘 + 목표 문장 + 이번 턴 기대 어휘 (320자 이내)
+     v20: 강·퀘스트 어휘와 목표 문장을 먼저 넣어, 긴 턴에서도 꼭 필요한 말이 잘리지 않게 한다 */
   function groqPrompt(t, target){
     var out = GROQ_HINT_CORE, added = {};
     function has(low){ return out.toLowerCase().indexOf(low) >= 0; }
@@ -8841,19 +8927,24 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
       var low = p.toLowerCase();
       if(added[low] || has(low)){ added[low] = 1; return; }
       var next = out + ", " + p;
-      if(next.length > 260) return;
+      if(next.length > GROQ_PROMPT_MAX) return;
       added[low] = 1;
       out = next;
     }
     try{
+      /* 1) 이 강·퀘스트의 기대 어휘 (예: E6 "can, can't, have to, don't have to, cook, sing, ...") */
+      var lh = groqLessonHint();
+      if(lh) push(lh);
+      /* 2) 이번 턴 목표 문장 — 따라 읽기 목표(target) → AI 질문 → 모범 문장 → 첫 예시 */
+      if(target) push(target);
+      if(S && S.aiTurn && S.aiTurn.en) push(S.aiTurn.en);
+      if(t && t.better) push(t.better);
+      if(t && t.chips && t.chips[0]) push(t.chips[0]);
+      /* 3) 이번 턴 기대 어휘(t.words → turnWords) — 남은 자리에 맞는 만큼 */
       var tw = turnWords(t || EMPTY_TURN), keys = [];
       if(t && t.words) t.words.forEach(function(x){ var w = Array.isArray(x) ? x[0] : x; if(w) keys.push(w); });
       for(var k in tw){ if(keys.indexOf(k) < 0) keys.push(k); }
       keys.slice(0, 14).forEach(push);
-      if(S && S.aiTurn && S.aiTurn.en) push(S.aiTurn.en);
-      if(target) push(target);
-      if(t && t.better) push(t.better);
-      if(t && t.chips && t.chips[0]) push(t.chips[0]);
     }catch(e){}
     return out;
   }
@@ -9198,6 +9289,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   try{
     if(window.__CE_TEST) window.__ceGroq = {
       keyFormatOK:groqKeyFormatOK, prompt:groqPrompt, cleanText:groqCleanText, noisy:groqNoisy,
+      lessonHint:groqLessonHint, lessonHints:GROQ_LESSON_HINT, promptMax:function(){ return GROQ_PROMPT_MAX; },
       canUse:groqCanUse, dayCount:groqDayCount, dayCap:function(){ return GROQ_API.dayCap; },
       status:function(){ return {hasKey:!!groqKey(), formatOK:groqKeyFormatOK(groqKey()), useOn:groqUseOn(),
         day:groqDayCount(), canUse:groqCanUse(), dead:groqSessionDead(), cool:Date.now()<GROQ_SESS.coolUntil,
@@ -9272,6 +9364,48 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     try{ chatScroll(); }catch(e){}
   }
 
+  /* v20: 1단어 불완전 조각("I.", "My", "The", "A", "To", "In", "It" …) 가드
+     · 기능어·시작어·2글자 이하의 1단어 발화는 곧바로 정답 교정(correction)으로 넘기지 않고
+       "방금 문장이 짧게 들렸어요. 한 번 더 말해 볼까요?" 안내와 함께 다시 듣는다
+     · Yes·No·Sure·Okay·Good·Great 처럼 의도된 1단어 답(SHORT_OK)과
+       Blue·Pizza·Swimming 같은 낱말 답은 건드리지 않는다 (기존 evaluate 가 판정) */
+  function isTinyFragment(said){
+    var raw=String(said||"").trim();
+    if(!raw) return false;
+    if(/[-–—]$/.test(raw)) return true;                 /* 말이 잘린 흔적 ("en -") */
+    var toks=normEn(raw).split(" ").filter(Boolean);
+    if(toks.length!==1) return false;
+    var w=toks[0];
+    if(SHORT_OK[w]) return false;                        /* 유효한 1단어 답: Yes·No·Sure·Okay·Good·Great … */
+    if(w.length<=2) return true;                         /* I·My·In·A·To·It … 1~2글자 조각 */
+    if(GARBLED_TOKENS[w] || INCOMPLETE_LAST[w] || STOP[w]) return true;
+    return false;                                        /* 그 밖의 낱말(Blue·Pizza·Swimming …)은 기존 판정에 맡긴다 */
+  }
+  /* 1단어 조각 발화를 교정하지 않고 한 번 더 듣게 한다 (턴·따라 말하기 시도 횟수는 그대로) */
+  function fragmentRetry(t, said){
+    try{ hfHalt(); stopRec(); removeListeningRow(); removeThinkingRow(); }catch(e){}
+    S.listening=false;
+    S.combo=0;
+    S.waiting=true;
+    try{ voiceSettleStop(); }catch(e){}
+    if(el.waitRow){
+      el.waitRow.hidden=false;
+      el.waitText.textContent="🎙️ 방금 문장이 짧게 들렸어요. 한 번 더 말해 볼까요?";
+    }
+    /* 진단 로그: 교정하지 않고 무시한 조각 — 사용자가 말한 원문 그대로 남긴다 */
+    try{ logYuniEvent("answer_ignored", { reason:"fragment", lessonId:(S.scenario && S.scenario.id) || "", turnIdx:S.turn || 0, userText:said }); }catch(e){}
+    setMood(S.avatar==="roger" ? "sass" : "happy", 1200);
+    var tt = t || (S.scenario && S.scenario.turns && S.scenario.turns[S.turn]) || EMPTY_TURN;
+    var turnRef=S.turn, fseq=S.flowSeq;
+    micPreparing(tt);   /* 마이크 켜는 중 표시 — 그 뒤에 듣기 + 안내 부제로 바꾼다 */
+    voiceSet("listening");
+    voiceLive("방금 문장이 짧게 들렸어요. 한 번 더 말해 볼까요?");
+    setTimeout(function(){
+      if(!S.inCall || !S.waiting || S.turn!==turnRef || S.flowSeq!==fseq || S.gatePaused) return;
+      hfArm(tt);
+    }, 450);
+    try{ chatScroll(); }catch(e){}
+  }
   function answer(text, t){
     if(!S.waiting) return;
     hfHalt();
@@ -9279,12 +9413,17 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var said=String(text||"").trim();
     if(!said) return;
     if(S.gatePaused) setGatePaused(false, true);   /* v19: 대답이 들어오면 잠시 멈춤 해제 — 마이크 재기동은 다음 흐름이 맡는다 */
+    /* v20: 1단어 불완전 조각("I.", "My", "The" …) — 교정 카드로 넘기지 않고 한 번 더 듣는다 */
+    if(isTinyFragment(said)){ fragmentRetry(t, said); return; }
+    /* v20: rule 판정은 앞 추임새를 뗀 문장으로도 해 본다 — 표시·로그·저장은 사용자가 말한 원본(said) 그대로 */
+    var core=stripLeadFillers(said);
+    var coreDiff=(core!==said && !!normEn(core));
     try{ frCoachIfFollow(said); }catch(e){}     /* v17: 따라 읽기 녹음 카드에 단어별 첨삭을 그린다 */
     captureUndo(t);
     /* 따라 말하기(재도전) — 고친 문장이나 다른 정답을 말했으면 칭찬하고 다음 턴으로.
        어긋난 발화는 일반 정답 평가로 흘려보내지 않는다 (밑빠진 문장 과잉 칭찬 방지) */
     if(S.follow && S.follow.turn===S.turn){
-      if(followOk(said, S.follow)){
+      if(followOk(said, S.follow) || (coreDiff && followOk(core, S.follow))){
         if(S.aiMode){ acceptFollowAi(t, said); return; }
         acceptAnswer(t, said, {ok:true, follow:true}, {follow:true});
         return;
@@ -9301,11 +9440,13 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     /* 더 쉬운 질문에 대한 대답 — 예/아니오나 두 문장 중 하나만 말해도 통과시킨다 */
     if(!S.aiMode && S.easyWait && S.easyWait.turn===S.turn && !S.follow){
       var ez=easyEvaluate(said, S.easyWait.opts);
+      if(!ez.ok && coreDiff) ez=easyEvaluate(core, S.easyWait.opts);
       S.easyWait=null;
       if(ez.ok){ acceptAnswer(t, said, {ok:true, easy:true}, {easy:true}); return; }
     }
-    /* 퀘스트에서 질문과 전혀 다른 화제의 대답 — 한 턴에 한 번만 되묻고 더 쉽게 다시 묻는다 */
-    if(!S.aiMode && !S.follow && offTopic(said, t) && S.easyKey!==turnKey()){
+    /* 퀘스트에서 질문과 전혀 다른 화제의 대답 — 한 턴에 한 번만 되묻고 더 쉽게 다시 묻는다.
+       v20: 앞 추임새를 뗀 문장이 화제와 맞으면 동떨어진 대답으로 보지 않는다 */
+    if(!S.aiMode && !S.follow && offTopic(said, t) && !(coreDiff && !offTopic(core, t)) && S.easyKey!==turnKey()){
       askEasier(t, said); return;
     }
     /* 실시간 AI 모드 — 규칙 엔진 대신 Gemini가 교정과 다음 질문을 만든다 */
@@ -9314,7 +9455,10 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.listening=false;
     clearTimeout(S.listenTimer); clearTimeout(S.suggestTimer);
     stopRec(); stopSpeak(); removeListeningRow();
-    var res=evaluate(t, said);
+    /* v20: rule 평가 — 앞 추임새를 뗀 문장이 통과하면 그 결과를 쓴다 (둘 다 실패하면 원문 기준 교정 카드) */
+    var res=null;
+    if(coreDiff){ var rCore=evaluate(t, core); if(rCore && rCore.ok) res=rCore; }
+    if(!res) res=evaluate(t, said);
     if(res.ok) acceptAnswer(t, said, res);
     else rejectAnswer(t, said, res);
   }
@@ -9578,6 +9722,28 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     if(!ctx.length) return false;
     for(var i=0;i<sw.length;i++){ if(ctx.indexOf(sw[i])>=0) return false; }
     return true;
+  }
+  /* v20: rule 판정 앞에 붙은 영어 추임새 — 원본 표시·로그는 그대로 두고 판정에만 뗀 문장을 쓴다
+     예: "Oh yes, my favorite character is Maru." → "my favorite character is Maru."
+     · 앞에서부터 추임새(감탄·긍정·군말)만 떼고, 문장이 남지 않으면 원본 그대로 둔다 */
+  var LEAD_FILLER_WORDS={};
+  ("oh ooh ah aah well um umm uh uhh hmm hm er erm so okay ok alright actually yes yeah yep yup sure right hey wow haha wait like also").split(" ").forEach(function(w){ if(w) LEAD_FILLER_WORDS[w]=1; });
+  function stripLeadFillers(s){
+    var raw=String(s||"").trim(), out=raw;
+    if(!out) return out;
+    for(var n=0;n<6;n++){
+      var m=out.match(/^([A-Za-z']+)\s*[,!.]?\s+/);
+      if(!m) break;
+      var w=m[1].toLowerCase();
+      if(!LEAD_FILLER_WORDS[w]) break;
+      var rest=out.slice(m[0].length).trim();
+      if(!rest || !/[A-Za-z]/.test(rest)) break;
+      out=rest;
+    }
+    /* 남은 말이 추임새·단답 하나뿐이면(예: "Oh yes!", "Well, good.") 원본 그대로 둔다 */
+    var left=normEn(out).split(" ").filter(Boolean);
+    if(out!==raw && left.length<=1 && (!left.length || LEAD_FILLER_WORDS[left[0]] || SHORT_OK[left[0]])) return raw;
+    return out;
   }
   var YESNO_START=/^(do|does|did|are|is|was|were|am|can|could|will|would|have|has|may|should)\b/i;
   var YES_ANS={do:"Yes, I do.",does:"Yes, she does.",did:"Yes, I did.",are:"Yes, I am.",is:"Yes, it is.",
@@ -9919,11 +10085,14 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     var spokeMin=Math.max(1,Math.round((Date.now()-S.startTs)/60000));
     stopTimer();
     S.lessonDone=true;
+    /* v20: 로그 totalTurns 는 시작 때 정한 S.totalTurns 로 통일, completedTurns 는 실제로 마친 턴 수(S.turn)를 넘지 않게 */
+    var logTotal=Math.max(0, S.totalTurns||callLen());
+    var logDone=Math.min(logTotal, Math.max(0, S.turn||0));
     try{
       logYuniEvent("lesson_complete", {
         lessonId: s.id,
-        completedTurns: doneTurns,
-        totalTurns: callLen(),
+        completedTurns: logDone,
+        totalTurns: logTotal,
         durationSec: Math.max(0, Math.round((Date.now()-S.startTs)/1000))
       });
     }catch(e){}
@@ -9986,11 +10155,12 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   function leaveCall(){
     try{
       if(S.inCall && S.scenario && !S.lessonDone){
-        var _exitDone = Math.max((S.answers && S.answers.length) || 0, S.turn || 0);
+        var _exitTotal = Math.max(0, S.totalTurns || callLen());
+        var _exitDone = Math.min(_exitTotal, Math.max(0, S.turn || 0));   /* v20: 시작 때 정한 전체 턴 수 기준으로 통일 */
         logYuniEvent("lesson_exit", {
           lessonId: S.scenario.id,
           completedTurns: _exitDone,
-          totalTurns: callLen(),
+          totalTurns: _exitTotal,
           durationSec: Math.max(0, Math.round((Date.now()-S.startTs)/1000))
         });
       }

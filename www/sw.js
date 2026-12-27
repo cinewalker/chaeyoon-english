@@ -1,5 +1,5 @@
 /* Yuni 화상영어 — 홈 화면에 추가했을 때 앱처럼 열리고, 한 번 연 뒤에는 오프라인에서도 뜨도록 */
-const CACHE = "chaeyoon-english-v19";  /* v19: 20초 잠시 멈춤 → 음성인식·Groq 녹음·마이크 완전 중단, ▶ 계속 → 카운트다운·듣기 재개 */
+const CACHE = "chaeyoon-english-v20";  /* v20: Gemini 503·429 1회 재시도 · rule 앞 추임새 제거 판정 · 1단어 조각 가드 · Groq prompt 강·퀘스트 어휘 힌트 · 수업 totalTurns 로그 통일 */
 const SHELL = [
   "./",
   "./index.html",
