@@ -3539,7 +3539,7 @@
   var YUNI_TELEMETRY = {
     endpoint: "https://hvbixyeihitxgndjunad.supabase.co/rest/v1/yuni_events",
     key: "sb_publishable_YDjcWC6KzT2aXZ6zCrMPrA_L7vWxnJ8",
-    version: "v20"
+    version: "v21"
   };
   var YUNI_SESSION_ID = "yuni_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
   function yuniScrubText(v){
@@ -4953,6 +4953,9 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     S.undo=null;
     S.flowSeq=(S.flowSeq||0)+1;
     S.answerSeq=(S.answerSeq||0)+1;
+    /* v21: '↺ 다시 말하기'로 되돌림을 진단 로그에 남긴다 — 같은 turnIdx 의 ok 가 반복되는 현상을
+       '턴 진행 이상'과 '아이의 의도적 다시 말하기'로 구분하기 위함 (원문·오디오는 남기지 않는다) */
+    try{ logYuniEvent("answer_undo", { lessonId:(S.scenario && S.scenario.id) || "", turnIdx:u.turn, hadFollow:!!u.follow, hadAnswer:!!(u.answersLen>0) }); }catch(e){}
     try{ hfHalt(); }catch(e){}
     try{ stopRec(); }catch(e){}
     try{ stopSpeak(); }catch(e){}
@@ -6403,7 +6406,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
   }
 
   /* 발음이 비슷해 다른 단어로 찍히는 것들 — 문맥이 맞을 때만 되돌린다 */
-  var NAME_NOISE=["yooni","yoonie","youni","yuni","younee","yoo nee","you nee","unnie","chain","cheon","chayoon","chayun","chae yoon","chae yun","chae yeon","che yoon","che yun","cheyene","sharon","uni","union"];
+  var NAME_NOISE=["yooni","yoonie","youni","yuni","younee","yoo nee","you nee","unnie","chain","cheon","chayoon","chayun","chae yoon","chae yun","chae yeon","che yoon","che yun","cheyene","sharon","uni","union","tayyum","tayum","tay yum","tayeum","tayyoom","taiyum","tyum"];
   var ROBLOX_NOISE=["love blocks","love block","low blocks","row blocks","ro blocks","roll blocks","raw blocks",
                     "rob locks","rob lox","ro blox","row blox","roblock","roblocks","roblex","lob locks"];
   var MC_NOISE=["mine craft","main craft","mind craft","mine-craft"];
@@ -7205,7 +7208,8 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     m1:[
       {re:"\\bi\\s+am\\s+("+VS+")\\b", fx:function(m,p1){ return "I "+p1; }, why:"행동을 말할 때는 be동사를 쓰지 않아요. (I like pizza.)"},
       {re:"\\b(he|she|it)\\s+(is|are)\\s+(like|play|want|go|eat|study|watch)\\b", fx:function(m,p1,p2,p3){ return p1+" "+sForm(p3); }, why:"행동을 말할 때는 be동사 없이 일반동사를 씁니다."},
-      {re:"\\bi\\s+have\\s+(\\w+)\\s+years?\\b", fx:"I am $1 years old", why:"나이는 be동사로 말해요. (I am twelve years old.)"}
+      {re:"\\bi\\s+have\\s+(\\w+)\\s+years?\\b", fx:"I am $1 years old", why:"나이는 be동사로 말해요. (I am twelve years old.)"},
+      {re:"\\b(he|she|it)\\s+(don't|do not)\\b", fx:"$1 doesn't", why:"he·she·it의 부정은 doesn't를 씁니다. (She doesn't like math.)"}
     ],
     m2:[
       {re:"\\b(didn't|did|doesn't|don't)\\s+(played|watched|liked|studied|went|saw|ate|had|made|took|came|got|said|bought)\\b", fx:function(m,p1,p2){ return p1+" "+(IRREG_PAST[p2]||p2); }, why:"did/didn't 뒤에는 동사원형이 와요."},
@@ -8814,7 +8818,7 @@ var CURRICULUM = [{"id": "e1", "step": "basic", "code": "E1", "no": 1, "emoji": 
     e4:"right now, outside, get dark, instead, lie down, happen, am, is, are, raining, watching, playing",
     e5:"who, what, where, when, why, how, how many, how much, because",
     e6:"can, can't, have to, don't have to, cook, sing, dance, swim, math, science, study, clean my room, walk the dog, wash the dishes",
-    m1:"be good at, shy, usually, favorite, don't like, both, am, is, are, do, does",
+    m1:"be good at, shy, usually, favorite, don't like, both, my name is Yuni, am, is, are, do, does",
     m2:"yesterday, last weekend, ate, went, saw, didn't, was, were, played, visited",
     m3:"winter break, plan, promise, tonight, maybe, together, will, going to",
     m4:"without, for fun, at the gate, on Sundays, with my dad, by bus, in, on, at, with, from",
